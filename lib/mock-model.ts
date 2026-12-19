@@ -63,7 +63,7 @@ function fmt(n: number, digits = 2): string {
 // Routing topik → tool (langkah 1)
 // ---------------------------------------------------------------------------
 
-type Route = 'trade' | 'list' | 'dollar' | 'macro' | 'news' | 'intel' | 'market';
+type Route = 'trade' | 'list' | 'dollar' | 'macro' | 'news' | 'intel' | 'debate' | 'market';
 
 function routeOf(text: string): Route {
   const t = text.toLowerCase();
@@ -71,6 +71,8 @@ function routeOf(text: string): Route {
     return 'list';
   if (/kunci|lock|entry|\bbuy\b|\bsell\b|\blong\b|\bshort\b|take profit|stop loss|\btp\b|\bsl\b|posisi/.test(t))
     return 'trade';
+  if (/tim|multi.?agent|debat|debate|proyeksi|akurat|lengkap|kolaborasi|interaksi/.test(t))
+    return 'debate';
   // NewsIntelegence (situs user) — cek sebelum "berita" agar "newsintel..." tidak salah route
   if (
     /newsintele|intele|komposit|risk.?sentiment|fear.?(and|&).?greed|gold.?driver|sentimen pasar|makro.?mikro|sumber data/.test(t)
@@ -129,6 +131,15 @@ function buildToolCalls(text: string): LanguageModelV4Content[] {
         },
       ];
     }
+    case 'debate':
+      return [
+        {
+          type: 'tool-call',
+          toolCallId: 'c_debate',
+          toolName: 'runAgentDebate',
+          input: JSON.stringify({ symbol: resolveSymbol(text).id }),
+        },
+      ];
     case 'intel': {
       // pilih section berdasarkan kata kunci — jika topik campur → overview
       const wantsSent = /sentimen|fear|greed|driver|komposit|risk/.test(t);
@@ -515,6 +526,43 @@ function formatPlans(res: any): string {
   return ['📋 **Daftar Posisi Terkunci**', '', ...lines].join('\n');
 }
 
+function formatDebate(r: any): string {
+  if (!r?.ok) return `⚠️ Debat agent gagal: ${r?.reason ?? 'error'}`;
+  const lines: string[] = [];
+  lines.push(`## 🤝 Analisa Tim Multi-Agent — ${r.name} (${r.symbol})`);
+  lines.push(`_Data riil: harga ${r.dataFreshness?.price ?? '-'} · NewsIntelegence ${r.dataFreshness?.newsintel ?? '-'}_`);
+  lines.push('');
+  const render = (v: any) => {
+    lines.push(`### ${v.agent} — ${v.bias.toUpperCase()} (confidence ${v.confidence}%)`);
+    lines.push(`_${v.role}_`);
+    for (const p of v.points ?? []) lines.push(`- ${p}`);
+    lines.push('');
+  };
+  render(r.macro);
+  render(r.technical);
+  // risk
+  const v = r.risk;
+  lines.push(`### ${v.agent} — KEPUTUSAN: **${v.decision}** (confidence ${v.confidence}%)`);
+  lines.push(`_${v.role}_`);
+  for (const p of v.points ?? []) lines.push(`- ${p}`);
+  if (v.conflicts?.length) {
+    lines.push('- **Konflik/risiko:**');
+    for (const c of v.conflicts) lines.push(`  - ⚠️ ${c}`);
+  }
+  if (v.scenarios) {
+    lines.push(`- **Skenario naik:** ${v.scenarios.upside}`);
+    lines.push(`- **Skenario turun:** ${v.scenarios.downside}`);
+    lines.push(`- **Invalidasi:** ${v.scenarios.invalidation}`);
+  }
+  lines.push('');
+  lines.push(`**Konsensus:** ${r.consensus}`);
+  lines.push('');
+  lines.push(`_Sumber: ${(r.sources ?? []).join(' | ')}_`);
+  lines.push('');
+  lines.push('⚠️ *Ini bukan nasihat keuangan. Keputusan final tetap di tangan Anda; gunakan manajemen risiko.*');
+  return lines.join('\n');
+}
+
 function buildFinal(options: LanguageModelV4CallOptions): string {
   const sections: string[] = [];
 
@@ -523,11 +571,14 @@ function buildFinal(options: LanguageModelV4CallOptions): string {
   const calendar = findToolResult(options, 'getEconomicCalendar');
   const news = findToolResult(options, 'getNewsImpact');
   const intel = findToolResult(options, 'getNewsIntelligence');
+  const debate = findToolResult(options, 'runAgentDebate');
   const listRes = findToolResult(options, 'listTradePlans');
   const snapshot = findToolResult(options, 'getMarketSnapshot');
   const sessions = findToolResult(options, 'getMarketSessions');
 
-  if (planRes) {
+  if (debate) {
+    sections.push(formatDebate(debate));
+  } else if (planRes) {
     sections.push(
       planRes.ok === false
         ? `⚠️ Gagal mengunci posisi: ${planRes.reason}`

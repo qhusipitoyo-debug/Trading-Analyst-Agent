@@ -17,6 +17,7 @@ import { getDollarContext } from './dollar';
 import { getEconomicCalendar, getNewsImpact } from './macro';
 import { getNewsIntelligence } from './newsintel';
 import { createPlan, listPlansWithStatus } from './tradeplan';
+import { runAgentDebate } from './multiagent';
 
 export const demoMode = !process.env.OPENAI_API_KEY;
 
@@ -30,6 +31,10 @@ forex (EUR/USD, GBP/USD, USD/JPY), and equity indices (S&P 500, Dow Jones, Nasda
 Rules:
 1. For any price/market question, call getMarketSnapshot first. Call getMarketSessions
    when the question involves trading hours or session timing.
+   For a deep/accurate view ("analisa lengkap", "analisa tim", "multi agent", "debate",
+   "proyeksi ke depan"), call runAgentDebate — it runs 3 agents (MacroSentimentAgent,
+   TechnicalAgent, RiskDecisionAgent) that share real data and cross-check each other,
+   then return a consensus + conflicts + scenarios. Explain each agent's view.
 2. TRADE PLANS — when the user wants to open/lock a position ("kunci posisi", "entry buy/sell",
    "TP/SL"), call lockTradePlan with the symbol, direction ('auto' unless the user says
    buy/sell/long/short) and mode ('limit' if they want a pullback entry, else 'market').
@@ -161,6 +166,20 @@ export const tradingAgent = new ToolLoopAgent({
       execute: async ({ section, symbol }) =>
         getNewsIntelligence(section ?? 'overview', { symbol }),
     }),
+    runAgentDebate: tool({
+      description:
+        'Jalankan TIM MULTI-AGENT (3 agent saling berinteraksi) untuk analisa akurat: ' +
+        'MacroSentimentAgent (NewsIntelegence: sentimen/DXY/yield/Fed/flows/kalender) + ' +
+        'TechnicalAgent (harga, RSI, SMA/EMA, S/R, volatilitas) → RiskDecisionAgent ' +
+        '(cek konflik, keputusan BUY/SELL/NO-TRADE, skenario & invalidation). ' +
+        'Gunakan untuk "analisa lengkap/tim/debat/proyeksi" berbasis data riil saat ini.',
+      inputSchema: z.object({
+        symbol: z
+          .string()
+          .describe('Simbol pasar, mis. "BTCUSDT", "XAUUSD", "EURUSD", "SPX"'),
+      }),
+      execute: async ({ symbol }) => runAgentDebate(symbol),
+    }),
     getNewsImpact: tool({
       description:
         'Berita/topik terbaru via Google News (mis. "Anthropic IPO", "bitcoin ETF", "fed rate") — untuk sentimen mikro/katalis. Default: "Anthropic IPO".',
@@ -171,5 +190,5 @@ export const tradingAgent = new ToolLoopAgent({
     }),
   },
   // batasi loop tool agar hemat token (default 20 step)
-  stopWhen: stepCountIs(6),
+  stopWhen: stepCountIs(8),
 });

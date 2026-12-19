@@ -6,8 +6,8 @@ import { useState } from 'react';
 const QUICK_PROMPTS = [
   'Analisis BTC sekarang',
   'Gimana kondisi Emas XAU/USD?',
+  'Analisa tim multi-agent BTC (proyeksi)',
   'EUR/USD hari ini bagaimana?',
-  'S&P 500 lagi bullish gak?',
   'Kapan sesi London buka (WIB)?',
 ];
 
