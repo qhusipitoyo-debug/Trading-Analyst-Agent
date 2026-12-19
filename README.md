@@ -133,6 +133,12 @@ US500) dikelompokkan per kelas aset, strip **Risk Composite** (Crypto F&G, Gold 
 Fed implied, ETF flows), plus **3 event high-impact berikutnya** (WITA) — auto-refresh tiap 60 detik
 dengan badge freshness & link ke situs sumber.
 
+**📌 Overlay posisi di board** — posisi terkunci dari `/api/plans` ikut tampil **di dalam kartu
+market yang sesuai** (pemetaan BTCUSDT→BTC/USD, XAUUSD→XAU/USD, ETHUSDT→ETH/USD, SPX→US500, dst.):
+badge BUY/SELL + mode, **entry / SL / TP1 / TP2**, status live (Menunggu entry/Aktif/TP1/TP2/SL),
+kartu ber-border biru bila punya posisi aktif, posisi ditutup tampil redup. Header menampilkan
+jumlah posisi terkunci; posisi di luar pair board (mis. DJI/NDX) disebut di footer. Refresh 15 detik.
+
 ### 📅 Kalender makro & 📰 berita katalis
 - `getEconomicCalendar` — event High-impact minggu ini (CPI, NFP, FOMC… dalam WIB, forecast &
   previous) dari ForexFactory; otomatis melihat **minggu depan** bila minggu ini sudah habis;

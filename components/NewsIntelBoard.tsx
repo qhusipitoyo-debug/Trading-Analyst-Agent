@@ -37,6 +37,50 @@ type CalEvent = {
   actual: string | null;
 };
 
+// Posisi terkunci dari /api/plans (lib/tradeplan.ts)
+type Plan = {
+  id: string;
+  symbol: string;
+  display: string;
+  direction: 'buy' | 'sell';
+  mode: 'market' | 'limit';
+  entry: number;
+  sl: number;
+  tp1: number;
+  tp2: number;
+  status: 'waiting-entry' | 'active' | 'tp1-hit' | 'tp2-hit' | 'sl-hit';
+  lastPrice: number | null;
+  closed: boolean;
+  closedReason: 'sl' | 'tp2' | null;
+  tpAdjust: number | null;
+};
+
+// Pemetaan simbol posisi (BTCUSDT, XAUUSD, SPX...) → simbol pair NewsIntelegence
+const PLAN_TO_PAIR: Record<string, string> = {
+  BTCUSDT: 'BTC/USD',
+  ETHUSDT: 'ETH/USD',
+  XAUUSD: 'XAU/USD',
+  EURUSD: 'EUR/USD',
+  GBPUSD: 'GBP/USD',
+  USDJPY: 'USD/JPY',
+  USDCHF: 'USD/CHF',
+  AUDUSD: 'AUD/USD',
+  USDCAD: 'USD/CAD',
+  NZDUSD: 'NZD/USD',
+  GBPJPY: 'GBP/JPY',
+  EURJPY: 'EUR/JPY',
+  SPX: 'US500',
+  US500: 'US500',
+};
+
+const PLAN_STATUS: Record<Plan['status'], string> = {
+  'waiting-entry': 'Menunggu entry',
+  active: 'Aktif',
+  'tp1-hit': 'TP1 ✓',
+  'tp2-hit': 'TP2 ✓',
+  'sl-hit': 'SL ✗',
+};
+
 type Board = {
   ok: boolean;
   source: string;
@@ -102,6 +146,7 @@ const FGI = (score: number): { cls: string; label: string } => {
 export default function NewsIntelBoard() {
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [plans, setPlans] = useState<Plan[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -119,6 +164,26 @@ export default function NewsIntelBoard() {
     };
     load();
     const id = setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+
+  // posisi terkunci → overlay di kartu market (polling 15 detik, sinkron dgn PlansPanel)
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const r = await fetch('/api/plans', { cache: 'no-store' });
+        const j = await r.json();
+        if (alive && Array.isArray(j.plans)) setPlans(j.plans as Plan[]);
+      } catch {
+        /* abaikan */
+      }
+    };
+    load();
+    const id = setInterval(load, 15_000);
     return () => {
       alive = false;
       clearInterval(id);
@@ -146,6 +211,17 @@ export default function NewsIntelBoard() {
   const pairs = mkt.ok ? mkt.pairs : [];
   const fresh = sen.ok ? sen.freshnessMenit : mkt.ok ? mkt.freshnessMenit : null;
 
+  // kelompokkan posisi terkunci per pair board
+  const plansByPair = new Map<string, Plan[]>();
+  for (const pl of plans) {
+    const pair = PLAN_TO_PAIR[pl.symbol];
+    if (!pair) continue;
+    const arr = plansByPair.get(pair) ?? [];
+    arr.push(pl);
+    plansByPair.set(pair, arr);
+  }
+  const openCount = plans.filter((p) => !p.closed).length;
+
   return (
     <div className="ni-board">
       {/* ---- Header ---- */}
@@ -160,6 +236,11 @@ export default function NewsIntelBoard() {
               ? `data ${ageText(mkt.generatedAt)}`
               : '—'}
         </span>
+        {openCount > 0 && (
+          <span className="ni-plans-count" title="Posisi terkunci (level entry/SL/TP beku) tampil di kartu market yang sesuai">
+            📌 {openCount} posisi terkunci
+          </span>
+        )}
         <a
           className="ni-link"
           href={board.source}
@@ -251,14 +332,61 @@ export default function NewsIntelBoard() {
                   {list.map((p) => {
                     const d = digits(p.symbol, p.price);
                     const chg = p.changePct;
+                    const cardPlans = plansByPair.get(p.symbol) ?? [];
+                    const hasOpen = cardPlans.some((x) => !x.closed);
                     return (
-                      <div className="ni-card" key={p.symbol} title={`Sumber: ${p.source ?? '-'}`}>
+                      <div
+                        className={`ni-card ${hasOpen ? 'has-plan' : ''}`}
+                        key={p.symbol}
+                        title={`Sumber: ${p.source ?? '-'}`}
+                      >
                         <div className="ni-card-sym">{p.symbol}</div>
                         <div className="ni-card-price">{fmt(p.price, d)}</div>
                         <div className={`ni-card-chg ${chg == null ? '' : chg >= 0 ? 'up' : 'down'}`}>
                           {chg == null ? '—' : `${chg >= 0 ? '+' : ''}${fmt(chg)}%`}
                         </div>
                         <div className="ni-card-src">{p.source ?? 'NewsIntelegence'}</div>
+
+                        {cardPlans.length > 0 && (
+                          <div className="ni-card-plans">
+                            {cardPlans.map((pl) => (
+                              <div
+                                className={`ni-plan ${pl.direction} ${pl.closed ? 'closed' : ''}`}
+                                key={pl.id}
+                                title={`Posisi terkunci #${pl.id} — level beku`}
+                              >
+                                <div className="ni-plan-top">
+                                  <span className={`ni-plan-badge ${pl.direction}`}>
+                                    {pl.direction.toUpperCase()}
+                                  </span>
+                                  <span className="ni-plan-mode">{pl.mode}</span>
+                                  <span className={`ni-plan-status ${pl.closed ? 'done' : pl.status}`}>
+                                    {pl.closed
+                                      ? pl.closedReason === 'sl'
+                                        ? 'Ditutup · SL ✗'
+                                        : 'Ditutup · TP2 ✓'
+                                      : PLAN_STATUS[pl.status]}
+                                  </span>
+                                  <span className="ni-plan-id">#{pl.id}</span>
+                                </div>
+                                <div className="ni-plan-lv">
+                                  <span>
+                                    E <b>{fmt(pl.entry, d)}</b>
+                                  </span>
+                                  <span className="sl">
+                                    SL <b>{fmt(pl.sl, d)}</b>
+                                  </span>
+                                  <span className="tp">
+                                    TP1 <b>{fmt(pl.tp1, d)}</b>
+                                  </span>
+                                  <span className="tp">
+                                    TP2 <b>{fmt(pl.tp2, d)}</b>
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -284,6 +412,17 @@ export default function NewsIntelBoard() {
           ))}
         </div>
       )}
+
+      {(() => {
+        const unmatched = plans.filter((p) => !PLAN_TO_PAIR[p.symbol]);
+        if (unmatched.length === 0) return null;
+        return (
+          <div className="ni-unmatched">
+            📌 Posisi di luar pair board:{' '}
+            {unmatched.map((p) => `#${p.id} ${p.direction.toUpperCase()} ${p.display}`).join(' · ')}
+          </div>
+        );
+      })()}
 
       <div className="ni-foot">
         Sumber: NewsIntelegence (GitHub Pages, refresh ±15 menit) · auto-refresh tiap 60 detik ·
