@@ -11,7 +11,7 @@ const QUICK_PROMPTS = [
   'Kapan sesi London buka (WIB)?',
 ];
 
-export default function Chat({ demoMode }: { demoMode: boolean }) {
+export default function Chat(_props: { demoMode?: boolean }) {
   const { messages, sendMessage, status, error, stop } = useChat();
   const [input, setInput] = useState('');
   const busy = status === 'submitted' || status === 'streaming';
@@ -25,15 +25,6 @@ export default function Chat({ demoMode }: { demoMode: boolean }) {
 
   return (
     <>
-      {demoMode && (
-        <div className="banner">
-          <b>Mode demo (tanpa API key).</b> Model AI dijalankan oleh{' '}
-          <code>MockLanguageModelV4</code>, tetapi <b>data market tetap data asli</b>{' '}
-          dari API gratis (Binance/Coinbase, gold-api, Frankfurter, Stooq) — loop tool
-          sungguhan berjalan. Tambahkan <code>OPENAI_API_KEY</code> di{' '}
-          <code>.env.local</code> untuk beralih ke model LLM asli.
-        </div>
-      )}
 
       <div className="chips">
         {QUICK_PROMPTS.map((q) => (

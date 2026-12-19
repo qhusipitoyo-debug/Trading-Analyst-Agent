@@ -637,10 +637,9 @@ footer {
 }
 
 .ni-cards {
-  display: grid;
-  /* min(...,100%) → kolom tidak pernah lebih lebar dari container */
-  grid-template-columns: repeat(auto-fill, minmax(min(158px, 100%), 1fr));
-  gap: 8px;
+  display: flex;
+  flex-direction: column; /* sejajar ke bawah, tidak geser list view */
+  gap: 6px;
   width: 100%;
 }
 
@@ -652,42 +651,52 @@ footer {
   transition: border-color 0.15s;
   overflow: hidden;
   overflow-wrap: anywhere;
+  width: 100%;
 }
 
 .ni-card:hover {
   border-color: var(--accent);
 }
 
+.ni-card-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .ni-card-sym {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--muted);
   letter-spacing: 0.4px;
+  min-width: 72px;
 }
 
 .ni-card-price {
-  font-size: 16.5px;
+  font-size: 15px;
   font-weight: 800;
   color: var(--text);
   font-variant-numeric: tabular-nums;
-  margin-top: 2px;
 }
 
 .ni-card-chg {
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  margin-top: 1px;
+  min-width: 58px;
 }
 
 .ni-card-src {
+  margin-left: auto;
   font-size: 10px;
   color: var(--muted);
-  margin-top: 4px;
   opacity: 0.75;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 45%;
+  text-align: right;
 }
 
 /* event */

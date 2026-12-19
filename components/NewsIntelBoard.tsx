@@ -353,12 +353,14 @@ export default function NewsIntelBoard() {
                         key={p.symbol}
                         title={`Sumber: ${p.source ?? '-'}`}
                       >
-                        <div className="ni-card-sym">{p.symbol}</div>
-                        <div className="ni-card-price">{fmt(p.price, d)}</div>
-                        <div className={`ni-card-chg ${chg == null ? '' : chg >= 0 ? 'up' : 'down'}`}>
-                          {chg == null ? '—' : `${chg >= 0 ? '+' : ''}${fmt(chg)}%`}
+                        <div className="ni-card-row">
+                          <div className="ni-card-sym">{p.symbol}</div>
+                          <div className="ni-card-price">{fmt(p.price, d)}</div>
+                          <div className={`ni-card-chg ${chg == null ? '' : chg >= 0 ? 'up' : 'down'}`}>
+                            {chg == null ? '—' : `${chg >= 0 ? '+' : ''}${fmt(chg)}%`}
+                          </div>
+                          <div className="ni-card-src">{p.source ?? 'NewsIntelegence'}</div>
                         </div>
-                        <div className="ni-card-src">{p.source ?? 'NewsIntelegence'}</div>
 
                         {cardPlans.length > 0 && (
                           <div className="ni-card-plans">
