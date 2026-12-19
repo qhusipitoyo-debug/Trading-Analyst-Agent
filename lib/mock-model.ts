@@ -63,7 +63,7 @@ function fmt(n: number, digits = 2): string {
 // Routing topik → tool (langkah 1)
 // ---------------------------------------------------------------------------
 
-type Route = 'trade' | 'list' | 'dollar' | 'macro' | 'news' | 'market';
+type Route = 'trade' | 'list' | 'dollar' | 'macro' | 'news' | 'intel' | 'market';
 
 function routeOf(text: string): Route {
   const t = text.toLowerCase();
@@ -71,6 +71,11 @@ function routeOf(text: string): Route {
     return 'list';
   if (/kunci|lock|entry|\bbuy\b|\bsell\b|\blong\b|\bshort\b|take profit|stop loss|\btp\b|\bsl\b|posisi/.test(t))
     return 'trade';
+  // NewsIntelegence (situs user) — cek sebelum "berita" agar "newsintel..." tidak salah route
+  if (
+    /newsintele|intele|komposit|risk.?sentiment|fear.?(and|&).?greed|gold.?driver|sentimen pasar|makro.?mikro|sumber data/.test(t)
+  )
+    return 'intel';
   if (/ipo|anthropic|berita|\bnews\b|headline/.test(t)) return 'news';
   if (/ekonomi|kalender|event|cpi|fomc|nfp|inflasi|suku bunga|makro|macro/.test(t)) return 'macro';
   if (/dolar|dollar|dxy/.test(t)) return 'dollar';
@@ -112,6 +117,34 @@ function buildToolCalls(text: string): LanguageModelV4Content[] {
           toolCallId: 'c_dollar',
           toolName: 'getDollarContext',
           input: '{}',
+        },
+      ];
+    }
+    case 'intel': {
+      // pilih section berdasarkan kata kunci — jika topik campur → overview
+      const wantsSent = /sentimen|fear|greed|driver|komposit|risk/.test(t);
+      const wantsCal = /kalender|event|rilis|release|\bcpi\b|\bnfp\b|\bfomc\b/.test(t);
+      const wantsMkt = /harga|quote|kurs|forex|emas|btc|eth|\bmarket\b/.test(t);
+      const section = wantsSent && !wantsCal && !wantsMkt
+        ? 'sentiment'
+        : wantsCal && !wantsSent && !wantsMkt
+          ? 'calendar'
+          : wantsMkt && !wantsSent && !wantsCal
+            ? 'markets'
+            : 'overview';
+      // symbol hanya jika user menyebut aset eksplisit (jangan default ke BTC)
+      const explicit = text.match(
+        /\b(XAUUSD|XAU|GOLD|EMAS|BTCUSDT|BTC|ETHUSDT|ETH|EURUSD|GBPUSD|USDJPY|US500|SPX|DJI|NDX)\b/i,
+      );
+      return [
+        {
+          type: 'tool-call',
+          toolCallId: 'c_intel',
+          toolName: 'getNewsIntelligence',
+          input: JSON.stringify({
+            section,
+            ...(explicit ? { symbol: resolveSymbol(text).id } : {}),
+          }),
         },
       ];
     }
@@ -319,6 +352,105 @@ function formatNews(n: any): string {
   ].join('\n');
 }
 
+function formatNewsIntel(res: any): string {
+  if (!res?.ok) return `🧠 NewsIntelegence tidak tersedia (${res?.reason ?? 'error'}).`;
+  const gen = res.generatedAt ? new Date(res.generatedAt).toLocaleString('id-ID') : '-';
+  const fresh =
+    res.freshnessMenit != null ? ` · data ${res.freshnessMenit} menit lalu` : '';
+  const head = `🧠 **NewsIntelegence — ${res.section.toUpperCase()}** _(per ${gen}${fresh})_`;
+
+  if (res.section === 'sentiment') {
+    const fg = res.cryptoFearGreed;
+    const gd = res.goldDrivers;
+    const d = res.drivers ?? {};
+    return [
+      head,
+      '',
+      fg ? `- **Crypto Fear & Greed:** ${fg.score} → *${fg.rating}*` : '- Crypto F&G: n/a',
+      gd
+        ? `- **Gold Drivers (XAU):** score **${gd.score}** → *${gd.label}*` +
+          (gd.parts
+            ? ` (yield ${gd.parts.yield} · DXY ${gd.parts.dxy} · fed ${gd.parts.fed} · flows ${gd.parts.flows})`
+            : '')
+        : '- Gold Drivers: n/a',
+      d.yield ? `- **US 10Y yield:** ${fmt(d.yield.tenYr, 3)}% (1h ${d.yield.change1d ?? '-'} · riil ${d.yield.realTenYr}%)` : null,
+      d.dxy ? `- **DXY:** ${fmt(d.dxy.price)} (1h ${d.dxy.change1d ?? '-'}% · 5h ${d.dxy.change5d ?? '-'}%)` : null,
+      d.fed ? `- **Fed implied rate:** ${fmt(d.fed.impliedRate, 2)}%${d.fed.latestCpi ? ` · CPI terakhir ${d.fed.latestCpi.actual} (F ${d.fed.latestCpi.forecast})` : ''}` : null,
+      d.flows ? `- **ETF flows:** 1h ${d.flows.etfChange1d ?? '-'}% · 5h ${d.flows.etfChange5d ?? '-'}% · volume ratio ${d.flows.volumeRatio ?? '-'}` : null,
+      '',
+      `**Implikasi:** goldDrivers ${gd?.label ?? '-'} → bias fundamental XAU; crypto F&G ${fg?.rating ?? '-'} → sentimen risk appetite crypto.`,
+      '',
+      `*Sumber: ${res.source}*`,
+    ]
+      .filter((x) => x !== null)
+      .join('\n');
+  }
+
+  if (res.section === 'calendar') {
+    const events = res.events ?? [];
+    if (events.length === 0) return `${head}\n\n${res.note ?? 'Tidak ada event mendatang.'}`;
+    const lines = events.map(
+      (e: any) =>
+        `- **${e.dateWIB}** · ${e.country} [imp ${e.importance}] ${e.event} — F: ${e.forecast} | P: ${e.previous}${e.released ? ` | **A: ${e.actual}**` : ' *(belum rilis)*'}`,
+    );
+    return [
+      head,
+      '',
+      ...lines,
+      '',
+      `**Catatan:** ${res.note ?? ''}`,
+      `*Sumber: ${res.source}*`,
+    ].join('\n');
+  }
+
+  if (res.section === 'markets') {
+    const lines = (res.pairs ?? []).map(
+      (p: any) =>
+        `- **${p.symbol}:** ${fmt(p.price)} (${p.changePct >= 0 ? '+' : ''}${fmt(p.changePct)}%) — *${p.source ?? '-'}*`,
+    );
+    return [
+      head,
+      '',
+      ...lines,
+      '',
+      res.staleAfterSec ? `*Data dianggap stale setelah ${Math.round(res.staleAfterSec / 60)} menit. Sumber: ${res.source}*` : `*Sumber: ${res.source}*`,
+    ].join('\n');
+  }
+
+  // overview
+  const h = res.headline ?? {};
+  const lines = (res.prices ?? []).map(
+    (p: any) => `  • ${p.symbol}: ${fmt(p.price)} (${p.changePct >= 0 ? '+' : ''}${fmt(p.changePct)}%)`,
+  );
+  const next = (res.nextHighImpact ?? []).map(
+    (e: any) => `  • ${e.dateWIB} · ${e.country} — ${e.event} (F: ${e.forecast} | P: ${e.previous})`,
+  );
+  return [
+    head,
+    '',
+    '**Sentimen:**',
+    h.cryptoFearGreed
+      ? `  • Crypto F&G: ${h.cryptoFearGreed.score} → ${h.cryptoFearGreed.rating}`
+      : null,
+    h.goldDrivers
+      ? `  • Gold Drivers: ${h.goldDrivers.score} → ${h.goldDrivers.label}`
+      : null,
+    h.dxy ? `  • DXY: ${fmt(h.dxy.price)} (${h.dxy.change5d >= 0 ? '+' : ''}${fmt(h.dxy.change5d)}% 5 hari)` : null,
+    h.yield10y ? `  • US 10Y: ${fmt(h.yield10y.tenYr, 3)}% (riil ${h.yield10y.realTenYr}%)` : null,
+    h.fed ? `  • Fed implied: ${fmt(h.fed.impliedRate, 2)}%` : null,
+    '',
+    '**Harga:**',
+    ...lines,
+    '',
+    next.length > 0 ? '**Event high-impact berikutnya:**' : null,
+    ...next,
+    '',
+    `*${res.note ?? ''}* Sumber: ${res.source}`,
+  ]
+    .filter((x) => x !== null)
+    .join('\n');
+}
+
 function formatPlans(res: any): string {
   const plans = res?.plans ?? [];
   if (plans.length === 0) {
@@ -346,6 +478,7 @@ function buildFinal(options: LanguageModelV4CallOptions): string {
   const dollar = findToolResult(options, 'getDollarContext');
   const calendar = findToolResult(options, 'getEconomicCalendar');
   const news = findToolResult(options, 'getNewsImpact');
+  const intel = findToolResult(options, 'getNewsIntelligence');
   const listRes = findToolResult(options, 'listTradePlans');
   const snapshot = findToolResult(options, 'getMarketSnapshot');
   const sessions = findToolResult(options, 'getMarketSessions');
@@ -357,8 +490,12 @@ function buildFinal(options: LanguageModelV4CallOptions): string {
         : formatPlan(planRes.plan),
     );
     if (dollar) sections.push(formatDollar(dollar));
+    if (intel) sections.push(formatNewsIntel(intel));
   } else if (listRes) {
     sections.push(formatPlans(listRes));
+    if (intel) sections.push(formatNewsIntel(intel));
+  } else if (intel) {
+    sections.push(formatNewsIntel(intel));
   } else if (news) {
     sections.push(formatNews(news));
   } else if (calendar) {

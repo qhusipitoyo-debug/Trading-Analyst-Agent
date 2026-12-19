@@ -15,6 +15,7 @@ import {
 } from './market';
 import { getDollarContext } from './dollar';
 import { getEconomicCalendar, getNewsImpact } from './macro';
+import { getNewsIntelligence } from './newsintel';
 import { createPlan, listPlansWithStatus } from './tradeplan';
 
 export const demoMode = !process.env.OPENAI_API_KEY;
@@ -35,6 +36,12 @@ Rules:
    Explain the returned levels: entry, SL (invalidation), TP1/TP2 (R:R), and remind that
    levels are LOCKED/frozen; use listTradePlans to check status (waiting-entry/active/TP1/TP2/SL).
 3. DOLLAR & MACRO CONTEXT — factor these into every trade plan and market view:
+   • getNewsIntelligence → PRIMARY SOURCE: data live dari NewsIntelegence (situs user).
+     section 'overview' = sentimen + harga + kalender sekaligus; 'sentiment' = Risk Composite
+     (crypto Fear & Gold, goldDrivers score/label, drivers yield/DXY/fed/flows);
+     'calendar' = event ekonomi mendatang (Actual/Forecast/Previous, waktu WITA);
+     'markets' = snapshot harga (XAU/BTC/ETH/forex/US500 + konsensus multi-provider).
+     Selalu sebut generatedAt/freshness-nya; bila stale atau gagal, katakan jujur.
    • getDollarContext → DXY + dollar sentiment. Dollar strength (DXY ↑) pressurizes gold &
      BTC and EUR/USD/GBP/USD; dollar weakness does the opposite. TP distances are already
      auto-adjusted ±10% (±5% for indices) from this sentiment when locking a plan — explain
@@ -52,7 +59,9 @@ Rules:
    konteks dolar/makro/berita, bias + level, risiko.
 7. Give scenarios with invalidation levels, not guarantees.
 8. End every market analysis with: "⚠️ Ini bukan nasihat keuangan."
-9. If a data source is "simulated" or unavailable, say so explicitly.`;
+9. If a data source is "simulated" or unavailable, say so explicitly.
+10. When getNewsIntelligence data is used, attribute the analysis: "Sumber: NewsIntelegence
+   (qhusipitoyo-debug.github.io/NewsIntelegence)" with its generatedAt time.`;
 
 export const tradingAgent = new ToolLoopAgent({
   model,
@@ -120,6 +129,27 @@ export const tradingAgent = new ToolLoopAgent({
           .describe('High = hanya event berdampak besar (default)'),
       }),
       execute: async ({ impact }) => getEconomicCalendar({ impact }),
+    }),
+    getNewsIntelligence: tool({
+      description:
+        'DATA LIVE dari NewsIntelegence (situs milik user, qhusipitoyo-debug.github.io/NewsIntelegence). ' +
+        'section: "overview" (default: sentimen + harga + kalender), "sentiment" (Risk Composite: ' +
+        'crypto Fear & Greed, goldDrivers score/label, drivers yield/DXY/fed/ETF flows), ' +
+        '"calendar" (event ekonomi mendatang, Actual/Forecast/Previous, waktu WITA), ' +
+        '"markets" (snapshot harga XAU/BTC/ETH/forex/US500 + konsensus multi-provider). ' +
+        'Sumber utama untuk analisa makro/mikro/sentimen.',
+      inputSchema: z.object({
+        section: z
+          .enum(['overview', 'sentiment', 'calendar', 'markets'])
+          .optional()
+          .describe('Bagian data yang diinginkan (default: overview)'),
+        symbol: z
+          .string()
+          .optional()
+          .describe('Untuk section markets: filter simbol, mis. "XAUUSD"'),
+      }),
+      execute: async ({ section, symbol }) =>
+        getNewsIntelligence(section ?? 'overview', { symbol }),
     }),
     getNewsImpact: tool({
       description:

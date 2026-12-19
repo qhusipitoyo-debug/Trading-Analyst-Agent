@@ -61,6 +61,7 @@ Data source (lib/market.ts, tanpa API key):
 | `lib/tradeplan.ts` | Kalkulasi level entry/SL/TP + store posisi terkunci (`.data/plans.json`) |
 | `lib/dollar.ts` | DXY sintetis (keranjang ICE via kurs ECB) + sentimen dollar |
 | `lib/macro.ts` | Kalender ekonomi (ForexFactory) + berita (Google News RSS) |
+| `lib/newsintel.ts` | Fetcher **NewsIntelegence** (sentimen/kalender/pasar) + cache |
 | `lib/mock-model.ts` | Model demo `MockLanguageModelV4` — routing topik → tool, loop sungguhan |
 | `app/api/chat/route.ts` | Endpoint streaming (SSE) ke browser |
 | `app/api/plans/route.ts` | Daftar posisi + evaluasi status vs harga live |
@@ -110,6 +111,20 @@ CAD 9,1% · SEK 4,2% · CHF 3,6%) — plus sentimen bullish/bearish/neutral dari
 dan implikasinya ke emas/crypto/forex. *(Stooq/DXY live diblokir → metode sintetis, jujur disebut
 di catatan.)*
 
+### 🧠 NewsIntelegence (sumber data utama live)
+`getNewsIntelligence` mengambil data langsung dari situs Anda:
+**https://qhusipitoyo-debug.github.io/NewsIntelegence** (file `data/*.json`, di-refresh cron ±15 menit, gratis tanpa key):
+
+| Section | Data | File |
+|---|---|---|
+| `overview` (default) | Gabungan: sentimen + harga + event berikutnya | semua |
+| `sentiment` | **Risk Composite**: crypto Fear & Greed, `goldDrivers` score/label (yield/DXY/fed/flows), implied rate Fed, ETF flows | `sentiment.json` |
+| `calendar` | Event ekonomi mendatang (Actual/Forecast/Previous, waktu **WITA**, Importance 1–3) | `calendar.json` |
+| `markets` | Snapshot harga XAU/BTC/ETH/forex/US500 + konsensus multi-provider + bar 1-menit | `markets.json` + `forex.json` + `indices.json` + `crypto.json` |
+
+Setiap hasil menyertakan `generatedAt` + umur data (freshness) — bila stale/gagal, agen menyebutkannya
+jujur. Analisa yang memakai data ini diberi atribusi *"Sumber: NewsIntelegence"*.
+
 ### 📅 Kalender makro & 📰 berita katalis
 - `getEconomicCalendar` — event High-impact minggu ini (CPI, NFP, FOMC… dalam WIB, forecast &
   previous) dari ForexFactory; otomatis melihat **minggu depan** bila minggu ini sudah habis;
@@ -126,6 +141,10 @@ di catatan.)*
 | "sentimen dolar / DXY" | `getDollarContext` |
 | "event ekonomi minggu ini" | `getEconomicCalendar` |
 | "dampak IPO Anthropic" | `getNewsImpact` |
+| "sentimen pasar dari NewsIntelegence" | `getNewsIntelligence` (sentiment) |
+| "kalender ekonomi dari NewsIntelegence" | `getNewsIntelligence` (calendar) |
+| "harga pasar di NewsIntelegence" | `getNewsIntelligence` (markets) |
+| "ringkasan data NewsIntelegence" | `getNewsIntelligence` (overview) |
 
 ## Contoh pertanyaan
 
@@ -140,6 +159,10 @@ di catatan.)*
 - "Gimana sentimen dolar dan DXY sekarang?"
 - "Ada event ekonomi penting minggu ini gak?"
 - "Gimana dampak berita IPO Anthropic?"
+- "Gimana sentimen pasar dari NewsIntelegence?"
+- "Kalender ekonomi dari NewsIntelegence dong"
+- "Harga pasar di NewsIntelegence gimana?"
+- "Beri aku ringkasan data NewsIntelegence lengkap"
 
 ## Catatan
 
