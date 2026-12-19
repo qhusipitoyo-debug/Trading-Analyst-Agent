@@ -1,0 +1,135 @@
+// Agen trading: membungkus ToolLoopAgent (AI SDK) + tools market + pemilihan model.
+//
+// Mode:
+//   - Tanpa API key  → model demo (MockLanguageModelV4) — loop tool tetap berjalan
+//   - Dengan OPENAI_API_KEY → model OpenAI sungguhan (reasoning penuh)
+
+import { ToolLoopAgent, stepCountIs, tool } from 'ai';
+import { openai } from '@ai-sdk/openai';
+import { z } from 'zod';
+import { createDemoModel } from './mock-model';
+import {
+  getMarketSnapshot,
+  getMarketSnapshotCached,
+  getMarketSessions,
+} from './market';
+import { getDollarContext } from './dollar';
+import { getEconomicCalendar, getNewsImpact } from './macro';
+import { createPlan, listPlansWithStatus } from './tradeplan';
+
+export const demoMode = !process.env.OPENAI_API_KEY;
+
+const model = demoMode
+  ? createDemoModel()
+  : openai(process.env.OPENAI_MODEL || 'gpt-4o-mini');
+
+const INSTRUCTIONS = `You are a professional market analyst agent for gold (XAU/USD), crypto (BTC/ETH),
+forex (EUR/USD, GBP/USD, USD/JPY), and equity indices (S&P 500, Dow Jones, Nasdaq 100).
+
+Rules:
+1. For any price/market question, call getMarketSnapshot first. Call getMarketSessions
+   when the question involves trading hours or session timing.
+2. TRADE PLANS — when the user wants to open/lock a position ("kunci posisi", "entry buy/sell",
+   "TP/SL"), call lockTradePlan with the symbol, direction ('auto' unless the user says
+   buy/sell/long/short) and mode ('limit' if they want a pullback entry, else 'market').
+   Explain the returned levels: entry, SL (invalidation), TP1/TP2 (R:R), and remind that
+   levels are LOCKED/frozen; use listTradePlans to check status (waiting-entry/active/TP1/TP2/SL).
+3. DOLLAR & MACRO CONTEXT — factor these into every trade plan and market view:
+   • getDollarContext → DXY + dollar sentiment. Dollar strength (DXY ↑) pressurizes gold &
+     BTC and EUR/USD/GBP/USD; dollar weakness does the opposite. TP distances are already
+     auto-adjusted ±10% (±5% for indices) from this sentiment when locking a plan — explain
+     the tpAdjust shown in the result.
+   • getEconomicCalendar → upcoming High-impact events (CPI, NFP, FOMC...). Warn the user
+     when a plan is created close to a high-impact event (risk of spikes/gaps).
+   • getNewsImpact → news catalysts. Default topic "Anthropic IPO"; use other topics the
+     user mentions. IPO/tech-catalyst news can shift risk sentiment for indices & crypto
+     (risk-on → supports SPX/NDX/BTC; risk-off → opposite).
+4. AUTO-CLOSE — remind the user: a locked plan closes AUTOMATICALLY when SL or TP2 is
+   touched (frozen status, closedPrice recorded); TP1 is only a partial milestone and the
+   plan stays active toward TP2. listTradePlans shows closed plans with their reason.
+5. Base every number on tool output — never invent prices, levels, or news.
+6. Answer in Bahasa Indonesia, clear markdown sections: harga, bacaan teknikal,
+   konteks dolar/makro/berita, bias + level, risiko.
+7. Give scenarios with invalidation levels, not guarantees.
+8. End every market analysis with: "⚠️ Ini bukan nasihat keuangan."
+9. If a data source is "simulated" or unavailable, say so explicitly.`;
+
+export const tradingAgent = new ToolLoopAgent({
+  model,
+  instructions: INSTRUCTIONS,
+  tools: {
+    getMarketSnapshot: tool({
+      description:
+        'Ambil harga terkini, perubahan 24 jam, dan indikator teknikal (RSI-14, SMA-20/50, EMA-20, support/resistance) untuk sebuah simbol. Simbol contoh: BTCUSDT, ETHUSDT, XAUUSD, EURUSD, GBPUSD, USDJPY, SPX, DJI, NDX.',
+      inputSchema: z.object({
+        symbol: z
+          .string()
+          .describe('Simbol pasar, mis. "BTCUSDT", "XAUUSD", "EURUSD", "SPX"'),
+      }),
+      execute: async ({ symbol }) => getMarketSnapshot(symbol),
+    }),
+    getMarketSessions: tool({
+      description:
+        'Status sesi trading global (Sydney, Tokyo, London, New York) saat ini — untuk pertanyaan jam pasar / kapan waktu terbaik trading.',
+      inputSchema: z.object({}),
+      execute: async () => getMarketSessions(),
+    }),
+    lockTradePlan: tool({
+      description:
+        'KUNCI posisi buy/sell baru: hitung entry, stop loss (invalidation), TP1/TP2 dari kondisi market (volatilitas + support/resistance + trend) lalu simpan permanen. Level tidak berubah setelah dibuat.',
+      inputSchema: z.object({
+        symbol: z.string().describe('Simbol pasar, mis. "BTCUSDT", "XAUUSD", "SPX"'),
+        direction: z
+          .enum(['auto', 'buy', 'sell'])
+          .describe('auto = biarkan agent pilih dari bias teknikal'),
+        mode: z
+          .enum(['market', 'limit'])
+          .describe('market = entry sekarang; limit = entry menarik di dekat support/resistance'),
+      }),
+      execute: async ({ symbol, direction, mode }) => {
+        const snap = await getMarketSnapshotCached(symbol);
+        let dollar: { sentiment: string; change5dPct: number } | null = null;
+        try {
+          const d = await getDollarContext();
+          dollar = { sentiment: d.sentiment, change5dPct: d.change5dPct };
+        } catch {
+          /* konteks dolar opsional */
+        }
+        return createPlan(snap, direction, mode, dollar);
+      },
+    }),
+    listTradePlans: tool({
+      description:
+        'Daftar semua posisi terkunci beserta status terkini (waiting-entry/active/tp1-hit/tp2-hit/sl-hit) terhadap harga live.',
+      inputSchema: z.object({}),
+      execute: async () => ({ plans: await listPlansWithStatus() }),
+    }),
+    getDollarContext: tool({
+      description:
+        'DXY (US Dollar Index) + sentimen dollar (bullish/bearish/neutral) + implikasinya ke emas/crypto/forex. Dipakai untuk konteks makro.',
+      inputSchema: z.object({}),
+      execute: async () => getDollarContext(),
+    }),
+    getEconomicCalendar: tool({
+      description:
+        'Kalender ekonomi minggu ini (event High-impact: CPI, NFP, FOMC, dll — waktu WIB, forecast/previous). Dipakai untuk menilai risiko event makro.',
+      inputSchema: z.object({
+        impact: z
+          .enum(['High', 'all'])
+          .optional()
+          .describe('High = hanya event berdampak besar (default)'),
+      }),
+      execute: async ({ impact }) => getEconomicCalendar({ impact }),
+    }),
+    getNewsImpact: tool({
+      description:
+        'Berita/topik terbaru via Google News (mis. "Anthropic IPO", "bitcoin ETF", "fed rate") — untuk sentimen mikro/katalis. Default: "Anthropic IPO".',
+      inputSchema: z.object({
+        topic: z.string().optional().describe('Topik pencarian berita'),
+      }),
+      execute: async ({ topic }) => getNewsImpact({ topic }),
+    }),
+  },
+  // batasi loop tool agar hemat token (default 20 step)
+  stopWhen: stepCountIs(6),
+});
