@@ -101,6 +101,14 @@ function buildToolCalls(text: string): LanguageModelV4Content[] {
           ? 'buy'
           : 'auto';
       const mode = /\blimit\b/.test(t) ? 'limit' : 'market';
+      // masa berlaku opsional: "expired 24 jam" / "berlaku 3 hari"
+      const jm = t.match(/(\d+)\s*(jam|hour|hours)/);
+      const dm = t.match(/(\d+)\s*(hari|day|days)/);
+      const expiryHours = jm
+        ? Number(jm[1])
+        : dm
+          ? Number(dm[1]) * 24
+          : undefined;
       return [
         {
           type: 'tool-call',
@@ -110,6 +118,7 @@ function buildToolCalls(text: string): LanguageModelV4Content[] {
             symbol: resolveSymbol(text).id,
             direction,
             mode,
+            ...(expiryHours ? { expiryHours } : {}),
           }),
         },
         {
@@ -259,7 +268,35 @@ const PLAN_STATUS: Record<string, string> = {
   'tp1-hit': '✅ TP1 tercapai',
   'tp2-hit': '✅ TP2 tercapai',
   'sl-hit': '❌ SL tersentuh',
+  expired: '⏳ Kedaluwarsa',
 };
+
+/** Sisa masa berlaku posisi → teks singkat ("sisa 11j 30m" / "kedaluwarsa"). */
+function remainText(expiresAt: string | null | undefined): string {
+  if (!expiresAt) return '';
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (!Number.isFinite(ms)) return '';
+  if (ms <= 0) return 'kedaluwarsa';
+  const h = Math.floor(ms / 3600_000);
+  const m = Math.floor((ms % 3600_000) / 60_000);
+  return h >= 24 ? `${Math.floor(h / 24)}h ${h % 24}j` : `${h}j ${m}m`;
+}
+
+function expWib(iso: string | null | undefined): string {
+  if (!iso) return '-';
+  try {
+    return new Date(iso).toLocaleString('id-ID', {
+      timeZone: 'Asia/Makassar',
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}
 
 function formatPlan(p: any): string {
   if (!p) return '';
@@ -277,11 +314,18 @@ function formatPlan(p: any): string {
   ];
   if (p.closed) {
     head.push(
-      `- **Auto-close:** ${p.closedReason === 'sl' ? 'SL tersentuh' : 'TP2 tercapai'} @ ${fmt(
-        p.closedPrice ?? 0,
-      )} pada ${p.closedAt}`,
+      `- **Auto-close:** ${
+        p.closedReason === 'sl'
+          ? 'SL tersentuh'
+          : p.closedReason === 'tp2'
+            ? 'TP2 tercapai'
+            : '⏳ masa berlaku habis (expired)'
+      } @ ${fmt(p.closedPrice ?? 0)} pada ${p.closedAt}`,
     );
   }
+  head.push(
+    `- **Masa berlaku:** ${p.expiresAt ? `${remainText(p.expiresAt)} (kedaluwarsa ${expWib(p.expiresAt)} WIB)` : 'tidak ada'}${p.closed ? '' : remainText(p.expiresAt) === 'kedaluwarsa' ? ' — ⚠️ sudah lewat, posisi akan ditutup' : ''}`,
+  );
   head.push(
     `- **Kondisi saat kunci:** ${p.context?.bias ?? '-'}, RSI ${
       p.context?.rsi14 ?? '-'
@@ -466,7 +510,7 @@ function formatPlans(res: any): string {
         p.entry,
       )} / SL ${fmt(p.sl)} / TP1 ${fmt(p.tp1)} → **${PLAN_STATUS[p.status] ?? p.status}** (harga ${fmt(
         p.lastPrice ?? 0,
-      )})${p.closed ? ` 🔒 ditutup ${p.closedReason === 'sl' ? '(SL)' : '(TP2)'}` : ''}`,
+      )})${p.closed ? ` 🔒 ditutup ${p.closedReason === 'sl' ? '(SL)' : p.closedReason === 'tp2' ? '(TP2)' : '(expired)'}` : p.expiresAt ? ` · ⏳ ${remainText(p.expiresAt)}` : ''}`,
   );
   return ['📋 **Daftar Posisi Terkunci**', '', ...lines].join('\n');
 }

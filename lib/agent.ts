@@ -53,7 +53,11 @@ Rules:
      (risk-on → supports SPX/NDX/BTC; risk-off → opposite).
 4. AUTO-CLOSE — remind the user: a locked plan closes AUTOMATICALLY when SL or TP2 is
    touched (frozen status, closedPrice recorded); TP1 is only a partial milestone and the
-   plan stays active toward TP2. listTradePlans shows closed plans with their reason.
+   plan stays active toward TP2. Every plan ALSO has an EXPIRY (default 48h, optional
+   expiryHours 1–168 when locking): after expiresAt, if neither SL nor TP2 was hit, the
+   plan auto-closes with status 'expired' (closedReason 'expired'). Tell the user the
+   expiry time (WITA) whenever a plan is created. listTradePlans shows closed plans
+   with their reason.
 5. Base every number on tool output — never invent prices, levels, or news.
 6. Answer in Bahasa Indonesia, clear markdown sections: harga, bacaan teknikal,
    konteks dolar/makro/berita, bias + level, risiko.
@@ -94,8 +98,14 @@ export const tradingAgent = new ToolLoopAgent({
         mode: z
           .enum(['market', 'limit'])
           .describe('market = entry sekarang; limit = entry menarik di dekat support/resistance'),
+        expiryHours: z
+          .number()
+          .min(1)
+          .max(168)
+          .optional()
+          .describe('Masa berlaku posisi dalam jam sebelum expired (default 48, maks 168)'),
       }),
-      execute: async ({ symbol, direction, mode }) => {
+      execute: async ({ symbol, direction, mode, expiryHours }) => {
         const snap = await getMarketSnapshotCached(symbol);
         let dollar: { sentiment: string; change5dPct: number } | null = null;
         try {
@@ -104,7 +114,7 @@ export const tradingAgent = new ToolLoopAgent({
         } catch {
           /* konteks dolar opsional */
         }
-        return createPlan(snap, direction, mode, dollar);
+        return createPlan(snap, direction, mode, dollar, expiryHours);
       },
     }),
     listTradePlans: tool({

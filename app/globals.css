@@ -286,12 +286,14 @@ footer {
 
 .plan {
   min-width: 300px;
+  max-width: 380px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 13px;
+  overflow: hidden;
 }
 
 .plan.sell {
@@ -342,6 +344,10 @@ footer {
   color: #f87171;
 }
 
+.badge.status.expired {
+  color: #fcd34d;
+}
+
 .plan-id {
   margin-left: auto;
   color: var(--muted);
@@ -350,6 +356,7 @@ footer {
 
 .plan-levels {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
@@ -468,6 +475,14 @@ footer {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 14px 16px;
+  overflow: hidden; /* jaga: konten tidak boleh keluar box */
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.ni-board * {
+  box-sizing: border-box;
+  min-width: 0; /* elemen flex/grid boleh menyusut, tidak menendang box */
 }
 
 .ni-loading,
@@ -623,8 +638,10 @@ footer {
 
 .ni-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  /* min(...,100%) → kolom tidak pernah lebih lebar dari container */
+  grid-template-columns: repeat(auto-fill, minmax(min(158px, 100%), 1fr));
   gap: 8px;
+  width: 100%;
 }
 
 .ni-card {
@@ -633,6 +650,8 @@ footer {
   border-radius: 10px;
   padding: 9px 11px;
   transition: border-color 0.15s;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .ni-card:hover {
@@ -746,6 +765,7 @@ footer {
 .ni-plan-top {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
   margin-bottom: 4px;
 }
@@ -799,6 +819,23 @@ footer {
   color: #f87171;
 }
 
+.ni-plan-status.expired {
+  color: #fcd34d;
+}
+
+.ni-plan-exp {
+  margin-top: 3px;
+  font-size: 10px;
+  color: #fcd34d;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ni-plan-exp.done {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .ni-plan-id {
   margin-left: auto;
   font-size: 9.5px;
@@ -806,12 +843,17 @@ footer {
 }
 
 .ni-plan-lv {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 10px;
   font-size: 10.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.ni-plan-lv span {
+  white-space: nowrap;
 }
 
 .ni-plan-lv b {

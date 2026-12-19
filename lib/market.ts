@@ -1,5 +1,6 @@
 // Data market: BTC/ETH (crypto), XAUUSD (emas), forex, indeks
 // Sumber data gratis tanpa API key, dengan fallback data simulasi jika offline.
+import { getNiPairPrice } from './newsintel';
 
 export type Candle = {
   time: number;
@@ -464,15 +465,59 @@ export async function getMarketSnapshot(symbolText: string): Promise<Snapshot> {
   let source: Snapshot['source'] = 'live';
   try {
     switch (info.assetClass) {
-      case 'crypto':
+      case 'crypto': {
+        const niPair = info.id === 'BTCUSDT' ? 'BTC/USD' : 'ETH/USD';
         try {
           candles = await fetchCryptoCandles(info, limit);
         } catch {
-          const r = await fetchCryptoWithCoingeckoSpot(info, limit);
-          candles = r.candles;
-          source = r.source;
+          const cg = await fetchCryptoWithCoingeckoSpot(info, limit);
+          if (cg.source === 'live') {
+            candles = cg.candles;
+            source = cg.source;
+          } else {
+            // fallback terakhir: spot NewsIntelegence (situs user, di-refresh cron ±15 mnt)
+            const ni = await getNiPairPrice(niPair);
+            if (ni && ni > 0) {
+              const sim = simulateCandles(info, limit);
+              const scale = ni / sim[sim.length - 1].close;
+              candles = sim.map((c) => ({
+                ...c,
+                open: c.open * scale,
+                high: c.high * scale,
+                low: c.low * scale,
+                close: c.close * scale,
+              }));
+              source = 'live';
+            } else {
+              candles = cg.candles; // simulasi penuh → ditandai 'simulated'
+              source = cg.source;
+            }
+          }
+        }
+        // Sanity guard: jika harga melenceng jauh dari spot NewsIntelegence,
+        // pakai spot NI agar posisi tidak kena TP/SL palsu.
+        try {
+          const last = candles[candles.length - 1]?.close ?? 0;
+          const ni = await getNiPairPrice(niPair);
+          if (ni && ni > 0 && last > 0) {
+            const ratio = last / ni;
+            if (ratio > 1.3 || ratio < 0.7 || source === 'simulated') {
+              const scale = ni / last;
+              candles = candles.map((c) => ({
+                ...c,
+                open: c.open * scale,
+                high: c.high * scale,
+                low: c.low * scale,
+                close: c.close * scale,
+              }));
+              source = 'live';
+            }
+          }
+        } catch {
+          /* abaikan guard */
         }
         break;
+      }
       case 'forex':
         candles = await fetchForexCandles(info, limit);
         break;

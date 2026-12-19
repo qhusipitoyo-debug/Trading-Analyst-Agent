@@ -292,6 +292,20 @@ async function overviewSection() {
   };
 }
 
+/**
+ * Harga spot pasangan dari NewsIntelegence (markets.json) — dipakai sebagai
+ * fallback terakhir bila Binance/CoinBase/CoinGecko gagal diakses.
+ */
+export async function getNiPairPrice(pair: string): Promise<number | null> {
+  try {
+    const m = await getNi('markets.json');
+    const p = m?.pairs?.[pair];
+    return typeof p?.price === 'number' && Number.isFinite(p.price) ? p.price : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Tool entry point
 // ---------------------------------------------------------------------------

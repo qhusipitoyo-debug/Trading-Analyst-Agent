@@ -9,9 +9,18 @@ import type { Snapshot } from './market';
 
 export type Direction = 'buy' | 'sell';
 export type Mode = 'market' | 'limit';
-export type PlanStatus = 'waiting-entry' | 'active' | 'tp1-hit' | 'tp2-hit' | 'sl-hit';
+export type PlanStatus =
+  | 'waiting-entry'
+  | 'active'
+  | 'tp1-hit'
+  | 'tp2-hit'
+  | 'sl-hit'
+  | 'expired';
 
 export type DollarInfo = { sentiment: string; change5dPct: number };
+
+// Masa berlaku default posisi terkunci: 48 jam sejak dibuat.
+export const DEFAULT_EXPIRY_HOURS = 48;
 
 export type TradePlan = {
   id: string;
@@ -32,7 +41,9 @@ export type TradePlan = {
   closed: boolean;
   closedAt: string | null;
   closedPrice: number | null;
-  closedReason: 'sl' | 'tp2' | null;
+  closedReason: 'sl' | 'tp2' | 'expired' | null;
+  // masa berlaku: lewat waktu ini tanpa TP2/SL → posisi expired (ditutup)
+  expiresAt: string | null;
   // pengali TP dari korelasi DXY (0.9 = rapat 10%, 1.1 = longgar 10%, null = tanpa adjust)
   tpAdjust: number | null;
   context: {
@@ -226,7 +237,18 @@ function readPlans(): TradePlan[] {
     if (!fs.existsSync(DATA_FILE)) return [];
     const raw = fs.readFileSync(DATA_FILE, 'utf8');
     const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : [];
+    if (!Array.isArray(arr)) return [];
+    // migrasi: plan lama belum punya expiresAt → masa berlaku 48 jam sejak dibuat
+    let migrated = false;
+    for (const p of arr as TradePlan[]) {
+      if (p && p.expiresAt === undefined) {
+        const base = Date.parse(p.createdAt ?? '') || Date.now();
+        p.expiresAt = new Date(base + DEFAULT_EXPIRY_HOURS * 3600_000).toISOString();
+        migrated = true;
+      }
+    }
+    if (migrated) writePlans(arr as TradePlan[]);
+    return arr as TradePlan[];
   } catch {
     return [];
   }
@@ -244,6 +266,8 @@ export function evaluateStatus(plan: TradePlan, price: number): PlanStatus {
   if (hit ? price <= plan.sl : price >= plan.sl) return 'sl-hit';
   if (hit ? price >= plan.tp2 : price <= plan.tp2) return 'tp2-hit';
   if (hit ? price >= plan.tp1 : price <= plan.tp1) return 'tp1-hit';
+  // masa berlaku habis → expired (dicek setelah level harga, sebelum status aktif)
+  if (plan.expiresAt && Date.now() > Date.parse(plan.expiresAt)) return 'expired';
   if (plan.mode === 'market') return 'active';
   if (hit ? price <= plan.entry : price >= plan.entry) return 'active';
   return 'waiting-entry';
@@ -259,11 +283,22 @@ export function createPlan(
   directionInput: Direction | 'auto',
   mode: Mode,
   dollar: DollarInfo | null,
+  expiryHours: number = DEFAULT_EXPIRY_HOURS,
 ): CreatePlanResult {
   try {
     const lv = computeLevels(snap, directionInput, mode, dollar);
     const i = snap.indicators;
     const now = new Date().toISOString();
+    const hours = Math.min(Math.max(Number(expiryHours) || DEFAULT_EXPIRY_HOURS, 1), 168);
+    const expiresAt = new Date(Date.now() + hours * 3600_000).toISOString();
+    const expiresWIB = new Date(expiresAt).toLocaleString('id-ID', {
+      timeZone: 'Asia/Makassar',
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
 
     const dxyLine = lv.tpAdjust
       ? ` TP disesuaikan ${lv.tpAdjust > 1 ? '+' : ''}${Math.round(
@@ -293,7 +328,7 @@ export function createPlan(
             dollar.change5dPct >= 0 ? '+' : ''
           }${dollar.change5dPct.toFixed(2)}%.`
         : `Sentimen dolar tidak tersedia saat kunci.`,
-      `Auto-close: posisi ditutup otomatis jika SL atau TP2 tersentuh (TP1 hanya penanda parsial).`,
+      `Auto-close: posisi ditutup otomatis jika SL atau TP2 tersentuh (TP1 hanya penanda parsial). Masa berlaku ${hours} jam — kedaluwarsa ${expiresWIB} WIB bila belum kena SL/TP2.`,
     ].join(' ');
 
     const plan: TradePlan = {
@@ -315,6 +350,7 @@ export function createPlan(
       closedAt: null,
       closedPrice: null,
       closedReason: null,
+      expiresAt,
       tpAdjust: lv.tpAdjust,
       context: {
         rsi14: Number(i.rsi14.toFixed(1)),
@@ -364,6 +400,19 @@ export async function listPlansWithStatus(): Promise<TradePlan[]> {
   for (const p of plans) {
     if (p.closed) continue; // posisi sudah ditutup → beku
     const price = prices.get(p.symbol) ?? p.lastPrice;
+
+    // AUTO-EXPIRE: masa berlaku habis → tutup permanen (tanpa perlu harga live)
+    if (p.expiresAt && Date.now() > Date.parse(p.expiresAt)) {
+      p.status = 'expired';
+      p.closed = true;
+      p.closedAt = now;
+      p.closedPrice = price;
+      p.closedReason = 'expired';
+      p.updatedAt = now;
+      changed = true;
+      continue;
+    }
+
     if (price == null) continue;
     const status = evaluateStatus(p, price);
 

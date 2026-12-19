@@ -48,10 +48,11 @@ type Plan = {
   sl: number;
   tp1: number;
   tp2: number;
-  status: 'waiting-entry' | 'active' | 'tp1-hit' | 'tp2-hit' | 'sl-hit';
+  status: 'waiting-entry' | 'active' | 'tp1-hit' | 'tp2-hit' | 'sl-hit' | 'expired';
   lastPrice: number | null;
   closed: boolean;
-  closedReason: 'sl' | 'tp2' | null;
+  closedReason: 'sl' | 'tp2' | 'expired' | null;
+  expiresAt: string | null;
   tpAdjust: number | null;
 };
 
@@ -79,7 +80,19 @@ const PLAN_STATUS: Record<Plan['status'], string> = {
   'tp1-hit': 'TP1 ✓',
   'tp2-hit': 'TP2 ✓',
   'sl-hit': 'SL ✗',
+  expired: '⏳ Kedaluwarsa',
 };
+
+/** Sisa masa berlaku → "sisa 11j 30m" / "kedaluwarsa". */
+function remainText(expiresAt: string | null | undefined): string {
+  if (!expiresAt) return '';
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (!Number.isFinite(ms)) return '';
+  if (ms <= 0) return 'kedaluwarsa';
+  const h = Math.floor(ms / 3600_000);
+  const m = Math.floor((ms % 3600_000) / 60_000);
+  return h >= 24 ? `${Math.floor(h / 24)}h ${h % 24}j` : `${h}j ${m}m`;
+}
 
 type Board = {
   ok: boolean;
@@ -360,11 +373,21 @@ export default function NewsIntelBoard() {
                                     {pl.direction.toUpperCase()}
                                   </span>
                                   <span className="ni-plan-mode">{pl.mode}</span>
-                                  <span className={`ni-plan-status ${pl.closed ? 'done' : pl.status}`}>
+                                  <span
+                                    className={`ni-plan-status ${
+                                      pl.closed
+                                        ? pl.closedReason === 'expired'
+                                          ? 'expired'
+                                          : 'done'
+                                        : pl.status
+                                    }`}
+                                  >
                                     {pl.closed
                                       ? pl.closedReason === 'sl'
                                         ? 'Ditutup · SL ✗'
-                                        : 'Ditutup · TP2 ✓'
+                                        : pl.closedReason === 'expired'
+                                          ? 'Ditutup · ⏳ Expired'
+                                          : 'Ditutup · TP2 ✓'
                                       : PLAN_STATUS[pl.status]}
                                   </span>
                                   <span className="ni-plan-id">#{pl.id}</span>
@@ -383,6 +406,16 @@ export default function NewsIntelBoard() {
                                     TP2 <b>{fmt(pl.tp2, d)}</b>
                                   </span>
                                 </div>
+                                {pl.expiresAt && (
+                                  <div className={`ni-plan-exp ${pl.closed ? 'done' : ''}`}>
+                                    ⏳{' '}
+                                    {pl.closed
+                                      ? pl.closedReason === 'expired'
+                                        ? 'kedaluwarsa'
+                                        : `s/d ${remainText(pl.expiresAt)}`
+                                      : `sisa ${remainText(pl.expiresAt)}`}
+                                  </div>
+                                )}
                               </div>
                             ))}
                           </div>
