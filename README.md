@@ -146,6 +146,17 @@ jumlah posisi terkunci; posisi di luar pair board (mis. DJI/NDX) disebut di foot
 - `getNewsImpact` — topik berita via Google News RSS, **default "Anthropic IPO"** — untuk menilai
   dampak katalis mikro ke sentimen risk-on/off indeks & crypto
 
+### 🤝 Multi-Agent Swarm (terinspirasi moon-dev-ai-agents)
+Tool `runAgentDebate` menjalankan 4 agent yang saling berinteraksi lewat data riil (pola peran
+terinspirasi [moon-dev-ai-agents](https://github.com/yolojewjitsu/moon-dev-ai-agents): risk/sentiment/chart,
+dipetakan ke sumber data kita):
+1. **MacroCalendarAgent** — DXY/yield/Fed + kalender high-impact (NewsIntelegence)
+2. **SentimentFlowAgent** — Crypto Fear&Greed, goldDrivers, ETF flows (NewsIntelegence)
+3. **TechnicalAgent** — harga/RSI/SMA/EMA/SR/volatilitas
+4. **RiskDecisionAgent** — debat Bull vs Bear, cek konflik, keputusan BUY/SELL/NO-TRADE + skenario + invalidasi
+
+Semua angka dari tool live (bukan karangan). Trigger: *"Analisa tim multi-agent BTC (proyeksi)"*.
+
 ### Alur pertanyaan → tool (mode demo tanpa API key)
 | Pertanyaan contoh | Tool yang dipanggil |
 |---|---|

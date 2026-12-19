@@ -529,17 +529,29 @@ function formatPlans(res: any): string {
 function formatDebate(r: any): string {
   if (!r?.ok) return `⚠️ Debat agent gagal: ${r?.reason ?? 'error'}`;
   const lines: string[] = [];
-  lines.push(`## 🤝 Analisa Tim Multi-Agent — ${r.name} (${r.symbol})`);
+  lines.push(`## 🤝 Analisa Tim Multi-Agent (Swarm) — ${r.name} (${r.symbol})`);
   lines.push(`_Data riil: harga ${r.dataFreshness?.price ?? '-'} · NewsIntelegence ${r.dataFreshness?.newsintel ?? '-'}_`);
   lines.push('');
   const render = (v: any) => {
+    if (!v) return;
     lines.push(`### ${v.agent} — ${v.bias.toUpperCase()} (confidence ${v.confidence}%)`);
     lines.push(`_${v.role}_`);
     for (const p of v.points ?? []) lines.push(`- ${p}`);
     lines.push('');
   };
   render(r.macro);
+  render(r.sentiment);
   render(r.technical);
+
+  // bull vs bear round (agent-to-agent)
+  if (r.debate) {
+    lines.push(`### Debat Bull vs Bear (agent saling cek)`);
+    lines.push(`- 🐂 Bull: ${(r.debate.bull?.length ? r.debate.bull.join(' | ') : 'tidak ada')}`);
+    lines.push(`- 🐻 Bear: ${(r.debate.bear?.length ? r.debate.bear.join(' | ') : 'tidak ada')}`);
+    lines.push(`- ⚖️ Verdict: ${r.debate.verdict}`);
+    lines.push('');
+  }
+
   // risk
   const v = r.risk;
   lines.push(`### ${v.agent} — KEPUTUSAN: **${v.decision}** (confidence ${v.confidence}%)`);

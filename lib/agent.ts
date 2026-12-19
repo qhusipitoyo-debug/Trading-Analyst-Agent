@@ -168,10 +168,10 @@ export const tradingAgent = new ToolLoopAgent({
     }),
     runAgentDebate: tool({
       description:
-        'Jalankan TIM MULTI-AGENT (3 agent saling berinteraksi) untuk analisa akurat: ' +
-        'MacroSentimentAgent (NewsIntelegence: sentimen/DXY/yield/Fed/flows/kalender) + ' +
-        'TechnicalAgent (harga, RSI, SMA/EMA, S/R, volatilitas) → RiskDecisionAgent ' +
-        '(cek konflik, keputusan BUY/SELL/NO-TRADE, skenario & invalidation). ' +
+        'Jalankan TIM MULTI-AGENT SWARM (4 agent saling berinteraksi, pola moon-dev-agents) untuk analisa akurat: ' +
+        'MacroCalendarAgent (DXY/yield/Fed/kalender) + SentimentFlowAgent (Fear&Greed/goldDrivers/ETF flows) + ' +
+        'TechnicalAgent (harga, RSI, SMA/EMA, S/R, volatilitas) → RiskDecisionAgent (debat Bull vs Bear, ' +
+        'cek konflik, keputusan BUY/SELL/NO-TRADE, skenario & invalidation). ' +
         'Gunakan untuk "analisa lengkap/tim/debat/proyeksi" berbasis data riil saat ini.',
       inputSchema: z.object({
         symbol: z
