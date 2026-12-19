@@ -203,7 +203,7 @@ const NI_SYMBOL_MAP: Record<string, string> = {
   SPX: 'US500',
 };
 
-async function marketsSection(symbol?: string) {
+async function marketsSection(symbol?: string, all = false) {
   const [m, fx, idx, cry] = await Promise.all([
     getNi('markets.json'),
     getNi('forex.json').catch(() => null),
@@ -235,9 +235,11 @@ async function marketsSection(symbol?: string) {
     };
   };
 
-  const list = (wanted && pairs[wanted] ? [wanted] : keyPairs)
-    .map(pick)
-    .filter(Boolean);
+  const list = all
+    ? Object.keys(pairs).map(pick).filter(Boolean)
+    : (wanted && pairs[wanted] ? [wanted] : keyPairs)
+        .map(pick)
+        .filter(Boolean);
 
   return {
     generatedAt: m?.generatedAt ?? null,
@@ -297,16 +299,24 @@ async function overviewSection() {
 /** Ambil data live dari NewsIntelegence. */
 export async function getNewsIntelligence(
   section: NiSection = 'overview',
-  options?: { symbol?: string },
+  options?: { symbol?: string; all?: boolean; limit?: number; highOnly?: boolean },
 ): Promise<NewsIntelResult> {
   try {
     switch (section) {
       case 'sentiment':
         return { ok: true, section, ...(await sentimentSection()) };
       case 'calendar':
-        return { ok: true, section, ...(await calendarSection(12, false)) };
+        return {
+          ok: true,
+          section,
+          ...(await calendarSection(options?.limit ?? 12, options?.highOnly ?? false)),
+        };
       case 'markets':
-        return { ok: true, section, ...(await marketsSection(options?.symbol)) };
+        return {
+          ok: true,
+          section,
+          ...(await marketsSection(options?.symbol, options?.all ?? false)),
+        };
       case 'overview':
       default:
         return { ok: true, section: 'overview', ...(await overviewSection()) };

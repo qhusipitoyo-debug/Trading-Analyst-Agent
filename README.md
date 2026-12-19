@@ -62,11 +62,13 @@ Data source (lib/market.ts, tanpa API key):
 | `lib/dollar.ts` | DXY sintetis (keranjang ICE via kurs ECB) + sentimen dollar |
 | `lib/macro.ts` | Kalender ekonomi (ForexFactory) + berita (Google News RSS) |
 | `lib/newsintel.ts` | Fetcher **NewsIntelegence** (sentimen/kalender/pasar) + cache |
+| `app/api/newsintel/route.ts` | Data gabungan untuk card UI (pasar + sentimen + kalender) |
 | `lib/mock-model.ts` | Model demo `MockLanguageModelV4` — routing topik → tool, loop sungguhan |
 | `app/api/chat/route.ts` | Endpoint streaming (SSE) ke browser |
 | `app/api/plans/route.ts` | Daftar posisi + evaluasi status vs harga live |
 | `components/Chat.tsx` | UI chat (`useChat`) dengan tampilan pemanggilan tool |
 | `components/PlansPanel.tsx` | Panel posisi terkunci (polling tiap 5 detik) |
+| `components/NewsIntelBoard.tsx` | 🧠 Card Market Board NewsIntelegence (polling 60 detik) |
 | `components/LiveTicker.tsx` | Ticker live (WS Binance + fallback multi-sumber) |
 
 ## Live ticker (realtime)
@@ -124,6 +126,12 @@ di catatan.)*
 
 Setiap hasil menyertakan `generatedAt` + umur data (freshness) — bila stale/gagal, agen menyebutkannya
 jujur. Analisa yang memakai data ini diberi atribusi *"Sumber: NewsIntelegence"*.
+
+**🧠 Market Board (card UI)** — `components/NewsIntelBoard.tsx` + `GET /api/newsintel`:
+panel di halaman utama yang menampilkan **semua 13 pair** NewsIntelegence (XAU, BTC, ETH, 9 forex,
+US500) dikelompokkan per kelas aset, strip **Risk Composite** (Crypto F&G, Gold Drivers, DXY, US 10Y,
+Fed implied, ETF flows), plus **3 event high-impact berikutnya** (WITA) — auto-refresh tiap 60 detik
+dengan badge freshness & link ke situs sumber.
 
 ### 📅 Kalender makro & 📰 berita katalis
 - `getEconomicCalendar` — event High-impact minggu ini (CPI, NFP, FOMC… dalam WIB, forecast &

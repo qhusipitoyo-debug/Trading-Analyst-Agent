@@ -460,3 +460,244 @@ footer {
     opacity: 1;
   }
 }
+
+/* ---- 🧠 NewsIntelegence Market Board ---- */
+.ni-board {
+  margin-top: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.ni-loading,
+.ni-error {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.ni-error a {
+  color: var(--accent);
+}
+
+.ni-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.ni-title {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.ni-fresh {
+  font-size: 11.5px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--accent-2);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ni-fresh.stale {
+  color: #fcd34d;
+  border-color: var(--warn, #f59e0b);
+}
+
+.ni-link {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.ni-link:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* strip sentimen */
+.ni-senti {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ni-chip {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 118px;
+}
+
+.ni-chip-k {
+  font-size: 10.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.ni-chip-v {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ni-chip-v i {
+  font-style: normal;
+  font-weight: 500;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ni-chip-v i.up,
+.ni-card-chg.up {
+  color: var(--accent-2);
+}
+
+.ni-chip-v i.down,
+.ni-card-chg.down {
+  color: #f87171;
+}
+
+.ni-chip.fear {
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.ni-chip.fear .ni-chip-v {
+  color: #fca5a5;
+}
+
+.ni-chip.greed {
+  border-color: rgba(34, 197, 94, 0.5);
+}
+
+.ni-chip.greed .ni-chip-v {
+  color: #86efac;
+}
+
+.ni-chip.neutral .ni-chip-v {
+  color: #fcd34d;
+}
+
+.ni-senti-time {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ni-warn {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: #fcd34d;
+}
+
+/* grid market */
+.ni-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.ni-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.ni-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.ni-card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  transition: border-color 0.15s;
+}
+
+.ni-card:hover {
+  border-color: var(--accent);
+}
+
+.ni-card-sym {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.4px;
+}
+
+.ni-card-price {
+  font-size: 16.5px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.ni-card-chg {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+
+.ni-card-src {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 4px;
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* event */
+.ni-events {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.ni-events-k {
+  font-weight: 700;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ni-event i {
+  color: var(--muted);
+  font-style: normal;
+  font-size: 11.5px;
+}
+
+.ni-foot {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}

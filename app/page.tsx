@@ -1,6 +1,7 @@
 import Chat from '../components/Chat';
 import LiveTicker from '../components/LiveTicker';
 import PlansPanel from '../components/PlansPanel';
+import NewsIntelBoard from '../components/NewsIntelBoard';
 import { demoMode } from '../lib/agent';
 
 export default function Home() {
@@ -15,6 +16,8 @@ export default function Home() {
       </header>
 
       <LiveTicker />
+
+      <NewsIntelBoard />
 
       <PlansPanel />
 
