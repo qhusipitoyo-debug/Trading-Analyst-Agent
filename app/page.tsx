@@ -17,11 +17,22 @@ export default function Home() {
 
       <LiveTicker />
 
-      <NewsIntelBoard />
+      <div className="main-grid">
+        <div className="col-data">
+          <NewsIntelBoard />
+          <PlansPanel />
+        </div>
 
-      <PlansPanel />
-
-      <Chat demoMode={demoMode} />
+        <aside className="col-chat">
+          <div className="chat-panel">
+            <div className="chat-panel-head">
+              <span className="chat-panel-title">🤖 Agent AI Chat</span>
+              <span className="chat-panel-sub">Analisa market · posisi · makro/sentimen</span>
+            </div>
+            <Chat demoMode={demoMode} />
+          </div>
+        </aside>
+      </div>
 
       <footer>
         ⚠️ Bukan nasihat keuangan. Data dari API publik (bukan data real-time
