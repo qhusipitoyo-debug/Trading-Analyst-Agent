@@ -279,14 +279,15 @@ footer {
 
 .plans-scroll {
   display: flex;
+  flex-direction: column; /* sejajar ke bawah, tanpa scroll kanan */
   gap: 10px;
-  overflow-x: auto;
+  overflow: visible;
   padding-bottom: 4px;
 }
 
 .plan {
-  min-width: 300px;
-  max-width: 380px;
+  width: 100%;
+  max-width: 100%;
   background: var(--panel);
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
