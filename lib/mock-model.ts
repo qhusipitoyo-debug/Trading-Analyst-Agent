@@ -45,26 +45,28 @@ function sleep(ms: number) {
 }
 
 function lastUserText(options: LanguageModelV4CallOptions): string {
+  const pick = (v: any): string => {
+    if (typeof v === 'string') return v;
+    if (!v) return '';
+    if (typeof v.text === 'string') return v.text;
+    if (typeof v.content === 'string') return v.content;
+    if (Array.isArray(v.content)) return v.content.map(pick).filter(Boolean).join('\n');
+    if (Array.isArray(v.parts)) return v.parts.map(pick).filter(Boolean).join('\n');
+    return '';
+  };
   for (let i = options.prompt.length - 1; i >= 0; i--) {
     const msg = options.prompt[i] as any;
     if (msg.role === 'user') {
-      const parts = Array.isArray(msg.content) ? msg.content : [];
-      const text = parts
-        .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
-        .filter(Boolean)
-        .join('\n');
+      const text = pick(msg.content).trim() || (typeof msg.content === 'string' ? msg.content : '');
       if (text) return text;
-      // fallback: content bisa string
-      if (typeof msg.content === 'string') return msg.content;
     }
   }
-  // fallback terakhir: cari teks user di mana pun
+  // fallback: scan semua message non-tool
   for (let i = options.prompt.length - 1; i >= 0; i--) {
     const msg = options.prompt[i] as any;
-    if (Array.isArray(msg.content)) {
-      const text = msg.content.map((p: any) => p?.text || '').filter(Boolean).join('\n');
-      if (text && msg.role !== 'tool') return text;
-    }
+    if (msg.role === 'tool' || msg.role === 'system') continue;
+    const text = pick(msg.content).trim();
+    if (text) return text;
   }
   return '';
 }
