@@ -97,7 +97,7 @@ function fmt(n: number, digits = 2): string {
 // Routing topik → tool (langkah 1)
 // ---------------------------------------------------------------------------
 
-type Route = 'trade' | 'list' | 'dollar' | 'macro' | 'news' | 'intel' | 'debate' | 'market';
+type Route = 'trade' | 'list' | 'dollar' | 'macro' | 'news' | 'intel' | 'debate' | 'sessions' | 'market';
 
 function routeOf(text: string): Route {
   const t = text.toLowerCase();
@@ -107,6 +107,9 @@ function routeOf(text: string): Route {
     return 'trade';
   if (/tim|multi.?agent|debat|debate|proyeksi|akurat|lengkap|kolaborasi|interaksi/.test(t))
     return 'debate';
+  // pertanyaan jam/sesi pasar
+  if (/sesi|session|jam (buka|tutup|trading)|kapan (buka|tutup)|london|new york|tokyo|sydney|market open|market close|overlap/.test(t))
+    return 'sessions';
   // NewsIntelegence (situs user) — cek sebelum "berita" agar "newsintel..." tidak salah route
   if (
     /newsintele|intele|komposit|risk.?sentiment|fear.?(and|&).?greed|gold.?driver|sentimen pasar|makro.?mikro|sumber data/.test(t)
@@ -172,6 +175,15 @@ function buildToolCalls(text: string): LanguageModelV4Content[] {
           toolCallId: 'c_debate',
           toolName: 'runAgentDebate',
           input: JSON.stringify({ symbol: resolveSymbolExplicit(text) }),
+        },
+      ];
+    case 'sessions':
+      return [
+        {
+          type: 'tool-call',
+          toolCallId: 'c_sess',
+          toolName: 'getMarketSessions',
+          input: '{}',
         },
       ];
     case 'intel': {
@@ -612,6 +624,23 @@ function formatDebate(r: any): string {
   return lines.join('\n');
 }
 
+function formatSessions(s: any): string {
+  if (!s?.sessions) return 'Sesi pasar tidak tersedia.';
+  const open = s.sessions.filter((x: any) => x.open).map((x: any) => x.name).join(', ') || 'tidak ada';
+  const lines = (s.sessions || []).map((x: any) =>
+    `- **${x.name}** (${x.market}) — ${x.hoursUtc} UTC → ${x.open ? '🟢 BUKA' : '⚪ tutup'}`
+  );
+  return [
+    `🕒 **Sesi Trading Global** _(dicek ${new Date(s.checkedAt).toLocaleString('id-ID')})_`,
+    '',
+    ...lines,
+    '',
+    `**Sedang buka:** ${open}`,
+    s.weekend ? '⚠️ Akhir pekan: market forex/indeks tutup. Crypto tetap 24/7.' : '',
+    `_${s.notes ?? ''}_`,
+  ].filter(Boolean).join('\n');
+}
+
 function buildFinal(options: LanguageModelV4CallOptions): string {
   const sections: string[] = [];
 
@@ -648,6 +677,8 @@ function buildFinal(options: LanguageModelV4CallOptions): string {
     sections.push(formatDollar(dollar));
   } else if (snapshot) {
     sections.push(buildAnalysis(snapshot, sessions));
+  } else if (sessions) {
+    sections.push(formatSessions(sessions));
   } else {
     sections.push('Maaf, data tidak tersedia. Coba lagi ya.');
   }
