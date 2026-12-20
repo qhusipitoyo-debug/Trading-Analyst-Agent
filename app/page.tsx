@@ -36,7 +36,7 @@ export default function Home() {
 
       <footer>
         <span className="footer-warn">⚠️ BUKAN NASIHAT KEUANGAN</span>
-        <span className="footer-meta">DATA: NEWSINTELEGENCE + API PUBLIK · BUILD v2-CYBER</span>
+        <span className="footer-meta">DATA: NEWSINTELEGENCE + API PUBLIK · BUILD v3-CYBER</span>
       </footer>
     </div>
   );
