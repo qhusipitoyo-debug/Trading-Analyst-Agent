@@ -61,13 +61,18 @@ export type TradePlan = {
   updatedAt: string;
 };
 
-// Penyimpanan: lokal = .data/plans.json. Di Vercel (serverless, cwd read-only) = /tmp.
-// Seed (data/seed-plans.json) dipakai sebagai data awal bila file belum ada — agar
-// demo/preview online tetap menampilkan contoh posisi terkunci.
+// Penyimpanan (permanen-first):
+//  1) Upstash/Vercel KV via REST (KV_REST_API_URL + KV_REST_API_TOKEN) — PERSISTEN online
+//  2) Fallback file: lokal = .data/plans.json, Vercel = /tmp (ephemeral)
+// Seed (data/seed-plans.json) dipakai sebagai data awal bila storage kosong.
 const IS_VERCEL = !!process.env.VERCEL;
 const DATA_DIR = IS_VERCEL ? path.join('/tmp', 'trading-agent') : path.join(process.cwd(), '.data');
 const DATA_FILE = path.join(DATA_DIR, 'plans.json');
 const SEED_FILE = path.join(process.cwd(), 'data', 'seed-plans.json');
+const KV_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
+const KV_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const KV_KEY = process.env.PLANS_KV_KEY || 'trading-agent:plans';
+const hasKV = !!(KV_URL && KV_TOKEN);
 
 // ---------------------------------------------------------------------------
 // Level computation
@@ -242,13 +247,11 @@ function loadSeed(): TradePlan[] {
     if (!fs.existsSync(SEED_FILE)) return [];
     const arr = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
     if (!Array.isArray(arr)) return [];
-    // segarkan expiry seed agar contoh tetap aktif saat dilihat
     const now = Date.now();
     return (arr as TradePlan[]).map((p) => {
       if (!p.expiresAt || Date.parse(p.expiresAt) < now) {
         p.expiresAt = new Date(now + DEFAULT_EXPIRY_HOURS * 3600_000).toISOString();
       }
-      // jangan langsung expired hanya karena waktu seed lama
       if (p.closedReason === 'expired') {
         p.closed = false; p.closedAt = null; p.closedPrice = null; p.closedReason = null;
         p.status = p.mode === 'market' ? 'active' : 'waiting-entry';
@@ -260,48 +263,98 @@ function loadSeed(): TradePlan[] {
   }
 }
 
-function readPlans(): TradePlan[] {
+async function kvGet(): Promise<TradePlan[] | null> {
+  if (!hasKV) return null;
   try {
-    let arr: TradePlan[] | null = null;
-    if (fs.existsSync(DATA_FILE)) {
-      const raw = fs.readFileSync(DATA_FILE, 'utf8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) arr = parsed as TradePlan[];
-    }
-    // fallback ke seed (deploy Vercel / fresh environment)
-    if (!arr || arr.length === 0) {
-      const seed = loadSeed();
-      if (seed.length > 0) {
-        arr = seed;
-        // coba persist (akan berhasil di /tmp Vercel, gagal diam-diam di read-only)
-        try { writePlans(arr); } catch { /* ignore */ }
-      } else {
-        return [];
-      }
-    }
-    // migrasi: plan lama belum punya expiresAt → masa berlaku 48 jam sejak dibuat
-    let migrated = false;
-    for (const p of arr) {
-      if (p && (p as any).expiresAt === undefined) {
-        const base = Date.parse(p.createdAt ?? '') || Date.now();
-        (p as any).expiresAt = new Date(base + DEFAULT_EXPIRY_HOURS * 3600_000).toISOString();
-        migrated = true;
-      }
-    }
-    if (migrated) { try { writePlans(arr); } catch { /* ignore */ } }
-    return arr;
+    const r = await fetch(`${KV_URL}/get/${encodeURIComponent(KV_KEY)}`, {
+      headers: { Authorization: `Bearer ${KV_TOKEN}` },
+      cache: 'no-store',
+    });
+    if (!r.ok) return null;
+    const j: any = await r.json();
+    const val = j?.result;
+    if (!val) return null;
+    const arr = typeof val === 'string' ? JSON.parse(val) : val;
+    return Array.isArray(arr) ? (arr as TradePlan[]) : null;
   } catch {
-    return loadSeed();
+    return null;
   }
 }
 
-function writePlans(plans: TradePlan[]) {
+async function kvSet(plans: TradePlan[]): Promise<boolean> {
+  if (!hasKV) return false;
+  try {
+    const r = await fetch(`${KV_URL}/set/${encodeURIComponent(KV_KEY)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${KV_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(JSON.stringify(plans)),
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+function readPlansFile(): TradePlan[] | null {
+  try {
+    if (!fs.existsSync(DATA_FILE)) return null;
+    const parsed = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    return Array.isArray(parsed) ? (parsed as TradePlan[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePlansFile(plans: TradePlan[]) {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(DATA_FILE, JSON.stringify(plans, null, 2), 'utf8');
   } catch {
-    // read-only env (mis. bundel serverless) — abaikan agar API tetap responsif
+    /* read-only env — abaikan */
   }
+}
+
+async function readPlans(): Promise<TradePlan[]> {
+  // 1) KV (persisten)
+  if (hasKV) {
+    const kv = await kvGet();
+    if (kv && kv.length > 0) return migratePlans(kv);
+  }
+  // 2) file lokal/tmp
+  let arr = readPlansFile();
+  // 3) seed
+  if (!arr || arr.length === 0) {
+    const seed = loadSeed();
+    if (seed.length > 0) {
+      arr = seed;
+      await writePlans(arr); // persist ke KV atau file
+    } else {
+      return [];
+    }
+  } else {
+    arr = migratePlans(arr);
+  }
+  // kalau KV aktif tapi kosong, seed/file migrasi ke KV
+  if (hasKV) await kvSet(arr);
+  return arr;
+}
+
+function migratePlans(arr: TradePlan[]): TradePlan[] {
+  let migrated = false;
+  for (const p of arr) {
+    if (p && (p as any).expiresAt === undefined) {
+      const base = Date.parse(p.createdAt ?? '') || Date.now();
+      (p as any).expiresAt = new Date(base + DEFAULT_EXPIRY_HOURS * 3600_000).toISOString();
+      migrated = true;
+    }
+  }
+  if (migrated) { void writePlans(arr); }
+  return arr;
+}
+
+async function writePlans(plans: TradePlan[]) {
+  if (hasKV) await kvSet(plans);
+  writePlansFile(plans); // cache lokal/tmp juga (best-effort)
 }
 
 export function evaluateStatus(plan: TradePlan, price: number): PlanStatus {
@@ -323,13 +376,13 @@ export type CreatePlanResult =
   | { ok: false; reason: string };
 
 /** Buat posisi terkunci baru dari snapshot market. */
-export function createPlan(
+export async function createPlan(
   snap: Snapshot,
   directionInput: Direction | 'auto',
   mode: Mode,
   dollar: DollarInfo | null,
   expiryHours: number = DEFAULT_EXPIRY_HOURS,
-): CreatePlanResult {
+): Promise<CreatePlanResult> {
   try {
     const lv = computeLevels(snap, directionInput, mode, dollar);
     const i = snap.indicators;
@@ -412,10 +465,10 @@ export function createPlan(
       updatedAt: now,
     };
 
-    const plans = readPlans();
+    const plans = await readPlans();
     plans.push(plan);
     // simpan maksimal 20 posisi terbaru
-    writePlans(plans.slice(-20));
+    await writePlans(plans.slice(-20));
     return { ok: true, plan };
   } catch (e: any) {
     return { ok: false, reason: `Gagal membuat posisi: ${e?.message ?? e}` };
@@ -424,7 +477,7 @@ export function createPlan(
 
 /** Daftar posisi + status terbaru terhadap harga live (harga di-cache 30 detik). */
 export async function listPlansWithStatus(): Promise<TradePlan[]> {
-  const plans = readPlans();
+  const plans = await readPlans();
   if (plans.length === 0) return [];
 
   // harga per simbol (cache agar hemat request)
@@ -481,6 +534,6 @@ export async function listPlansWithStatus(): Promise<TradePlan[]> {
       changed = true;
     }
   }
-  if (changed) writePlans(plans);
+  if (changed) await writePlans(plans);
   return plans;
 }

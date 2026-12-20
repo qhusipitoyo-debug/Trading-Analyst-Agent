@@ -20,7 +20,12 @@ GitHub Pages **tidak bisa** menjalankan API route Next.js — pakai Vercel:
 3. Framework terdeteksi otomatis (**Next.js**). Klik **Deploy**.
 4. (Opsional) Tambah env `OPENAI_API_KEY` di *Project Settings → Environment Variables* untuk mode LLM asli (tanpa key, mode demo tetap jalan).
 
-> Catatan: `.data/plans.json` (posisi terkunci) disimpan di filesystem lokal; di Vercel serverless file tidak persisten. Untuk penyimpanan online persisten, pindahkan ke Vercel KV/Blob/DB.
+> Penyimpanan posisi terkunci:
+> - **Lokal**: `.data/plans.json` (persisten).
+> - **Vercel tanpa KV**: fallback ke `/tmp` + seed contoh (tidak permanen).
+> - **Vercel + KV (permanen, direkomendasikan)**: set env `KV_REST_API_URL` dan `KV_REST_API_TOKEN` (Upstash Redis / Vercel KV). App otomatis menyimpan & membaca posisi dari KV (tanpa ubah kode).
+>
+> Cara aktifkan (Vercel): Project → **Storage/Marketplace** → buat **Upstash Redis (KV)** → Connect ke project (env `KV_REST_API_URL` & `KV_REST_API_TOKEN` otomatis terisi) → Redeploy.
 
 **Tanpa API key pun jalan.** Aplikasi otomatis mendeteksi:
 

@@ -119,7 +119,7 @@ export const tradingAgent = new ToolLoopAgent({
         } catch {
           /* konteks dolar opsional */
         }
-        return createPlan(snap, direction, mode, dollar, expiryHours);
+        return await createPlan(snap, direction, mode, dollar, expiryHours);
       },
     }),
     listTradePlans: tool({
