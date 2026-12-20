@@ -56,13 +56,14 @@ export default function Chat(_props: { demoMode?: boolean }) {
               }
               if (part.type.startsWith('tool-')) {
                 const p = part as any;
+                const toolName = p.toolName || part.type.replace(/^tool-/, '');
                 const done = p.state === 'output-available';
                 const label =
                   p.state === 'output-error'
-                    ? `${p.toolName}: error`
+                    ? `${toolName}: error`
                     : done
-                      ? `${p.toolName}: data diterima ✓`
-                      : `${p.toolName}: memanggil…`;
+                      ? `${toolName}: data diterima ✓`
+                      : `${toolName}: memanggil…`;
                 return (
                   <div key={i} className="tool">
                     <span className="dot">⚙</span> {label}
