@@ -61,8 +61,13 @@ export type TradePlan = {
   updatedAt: string;
 };
 
-const DATA_DIR = path.join(process.cwd(), '.data');
+// Penyimpanan: lokal = .data/plans.json. Di Vercel (serverless, cwd read-only) = /tmp.
+// Seed (data/seed-plans.json) dipakai sebagai data awal bila file belum ada — agar
+// demo/preview online tetap menampilkan contoh posisi terkunci.
+const IS_VERCEL = !!process.env.VERCEL;
+const DATA_DIR = IS_VERCEL ? path.join('/tmp', 'trading-agent') : path.join(process.cwd(), '.data');
 const DATA_FILE = path.join(DATA_DIR, 'plans.json');
+const SEED_FILE = path.join(process.cwd(), 'data', 'seed-plans.json');
 
 // ---------------------------------------------------------------------------
 // Level computation
@@ -232,31 +237,71 @@ export function computeLevels(
 // Store (file JSON — selalu konsisten antar route)
 // ---------------------------------------------------------------------------
 
-function readPlans(): TradePlan[] {
+function loadSeed(): TradePlan[] {
   try {
-    if (!fs.existsSync(DATA_FILE)) return [];
-    const raw = fs.readFileSync(DATA_FILE, 'utf8');
-    const arr = JSON.parse(raw);
+    if (!fs.existsSync(SEED_FILE)) return [];
+    const arr = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
     if (!Array.isArray(arr)) return [];
-    // migrasi: plan lama belum punya expiresAt → masa berlaku 48 jam sejak dibuat
-    let migrated = false;
-    for (const p of arr as TradePlan[]) {
-      if (p && p.expiresAt === undefined) {
-        const base = Date.parse(p.createdAt ?? '') || Date.now();
-        p.expiresAt = new Date(base + DEFAULT_EXPIRY_HOURS * 3600_000).toISOString();
-        migrated = true;
+    // segarkan expiry seed agar contoh tetap aktif saat dilihat
+    const now = Date.now();
+    return (arr as TradePlan[]).map((p) => {
+      if (!p.expiresAt || Date.parse(p.expiresAt) < now) {
+        p.expiresAt = new Date(now + DEFAULT_EXPIRY_HOURS * 3600_000).toISOString();
       }
-    }
-    if (migrated) writePlans(arr as TradePlan[]);
-    return arr as TradePlan[];
+      // jangan langsung expired hanya karena waktu seed lama
+      if (p.closedReason === 'expired') {
+        p.closed = false; p.closedAt = null; p.closedPrice = null; p.closedReason = null;
+        p.status = p.mode === 'market' ? 'active' : 'waiting-entry';
+      }
+      return p;
+    });
   } catch {
     return [];
   }
 }
 
+function readPlans(): TradePlan[] {
+  try {
+    let arr: TradePlan[] | null = null;
+    if (fs.existsSync(DATA_FILE)) {
+      const raw = fs.readFileSync(DATA_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) arr = parsed as TradePlan[];
+    }
+    // fallback ke seed (deploy Vercel / fresh environment)
+    if (!arr || arr.length === 0) {
+      const seed = loadSeed();
+      if (seed.length > 0) {
+        arr = seed;
+        // coba persist (akan berhasil di /tmp Vercel, gagal diam-diam di read-only)
+        try { writePlans(arr); } catch { /* ignore */ }
+      } else {
+        return [];
+      }
+    }
+    // migrasi: plan lama belum punya expiresAt → masa berlaku 48 jam sejak dibuat
+    let migrated = false;
+    for (const p of arr) {
+      if (p && (p as any).expiresAt === undefined) {
+        const base = Date.parse(p.createdAt ?? '') || Date.now();
+        (p as any).expiresAt = new Date(base + DEFAULT_EXPIRY_HOURS * 3600_000).toISOString();
+        migrated = true;
+      }
+    }
+    if (migrated) { try { writePlans(arr); } catch { /* ignore */ } }
+    return arr;
+  } catch {
+    return loadSeed();
+  }
+}
+
 function writePlans(plans: TradePlan[]) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(plans, null, 2), 'utf8');
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(DATA_FILE, JSON.stringify(plans, null, 2), 'utf8');
+  } catch {
+    // read-only env (mis. bundel serverless) — abaikan agar API tetap responsif
+  }
 }
 
 export function evaluateStatus(plan: TradePlan, price: number): PlanStatus {
