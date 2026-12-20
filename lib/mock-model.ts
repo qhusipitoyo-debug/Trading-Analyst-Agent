@@ -100,24 +100,30 @@ function fmt(n: number, digits = 2): string {
 type Route = 'trade' | 'list' | 'dollar' | 'macro' | 'news' | 'intel' | 'debate' | 'sessions' | 'market';
 
 function routeOf(text: string): Route {
-  const t = text.toLowerCase();
+  const t = (text || '').toLowerCase();
+  const asksAsset = /\b(emas|gold|xau|btc|bitcoin|eth|ethereum|eurusd|gbpusd|usdjpy|eur|gbp|jpy|spx|s&p|nasdaq|dow|index|indeks|harga|price|analisis|kondisi|bagaimana|gimana|chart)\b/.test(t);
+
   if (/daftar posisi|posisi saya|list posisi|cek posisi|open posisi|posisi terkunci/.test(t))
     return 'list';
   if (/kunci|lock|entry|\bbuy\b|\bsell\b|\blong\b|\bshort\b|take profit|stop loss|\btp\b|\bsl\b|posisi/.test(t))
     return 'trade';
   if (/tim|multi.?agent|debat|debate|proyeksi|akurat|lengkap|kolaborasi|interaksi/.test(t))
     return 'debate';
-  // pertanyaan jam/sesi pasar
-  if (/sesi|session|jam (buka|tutup|trading)|kapan (buka|tutup)|london|new york|tokyo|sydney|market open|market close|overlap/.test(t))
-    return 'sessions';
-  // NewsIntelegence (situs user) — cek sebelum "berita" agar "newsintel..." tidak salah route
-  if (
-    /newsintele|intele|komposit|risk.?sentiment|fear.?(and|&).?greed|gold.?driver|sentimen pasar|makro.?mikro|sumber data/.test(t)
-  )
+
+  // pertanyaan jam/sesi pasar (hanya jika memang soal jam/sesi, bukan kondisi aset)
+  const asksSession = /jam (buka|tutup|trading)|kapan (buka|tutup)|market open|market close|jam trading/.test(t)
+    || (/overlap/.test(t) && /sesi|session|london|new york|tokyo|sydney/.test(t))
+    || (/\b(london|new york|tokyo|sydney)\b/.test(t) && /buka|tutup|jam|kapan|sesi|session/.test(t))
+    || (/\b(sesi|session)\b/.test(t) && !asksAsset);
+  if (asksSession) return 'sessions';
+
+  // NewsIntelegence
+  if (/newsintele|intele|komposit|risk.?sentiment|fear.?(and|&).?greed|gold.?driver|sentimen pasar|makro.?mikro|sumber data/.test(t))
     return 'intel';
   if (/ipo|anthropic|berita|\bnews\b|headline/.test(t)) return 'news';
-  if (/ekonomi|kalender|event|cpi|fomc|nfp|inflasi|suku bunga|makro|macro/.test(t)) return 'macro';
-  if (/dolar|dollar|dxy/.test(t)) return 'dollar';
+  if (/ekonomi|kalender|event|cpi|fomc|nfp|inflasi|suku bunga/.test(t) || (/\bmakro\b|\bmacro\b/.test(t) && !asksAsset))
+    return 'macro';
+  if (/dolar|dollar|dxy/.test(t) && !asksAsset) return 'dollar';
   return 'market';
 }
 
