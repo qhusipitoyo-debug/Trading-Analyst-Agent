@@ -35,8 +35,8 @@ export default function Home() {
       </div>
 
       <footer>
-        ⚠️ Bukan nasihat keuangan. Data dari API publik (bukan data real-time
-        berlisensi).
+        <span className="footer-warn">⚠️ BUKAN NASIHAT KEUANGAN</span>
+        <span className="footer-meta">DATA: NEWSINTELEGENCE + API PUBLIK · BUILD v2-CYBER</span>
       </footer>
     </div>
   );
