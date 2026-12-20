@@ -1,6 +1,6 @@
 // Data market: BTC/ETH (crypto), XAUUSD (emas), forex, indeks
 // Sumber data gratis tanpa API key, dengan fallback data simulasi jika offline.
-import { getNiPairPrice } from './newsintel';
+import { getNiPairPrice, getNewsIntelligence } from './newsintel';
 
 export type Candle = {
   time: number;
@@ -344,6 +344,19 @@ async function fetchForexCandles(info: SymbolInfo, limit: number): Promise<Candl
   } catch {
     /* lanjut ke simulasi */
   }
+  // fallback: NewsIntelegence spot (sumber user)
+  try {
+    const pairMap: Record<string, string> = { EURUSD: 'EUR/USD', GBPUSD: 'GBP/USD', USDJPY: 'USD/JPY' };
+    const niPair = pairMap[info.id];
+    if (niPair) {
+      const ni = await getNiPairPrice(niPair);
+      if (ni && ni > 0) {
+        const sim = simulateCandles(info, limit);
+        const scale = ni / sim[sim.length - 1].close;
+        return sim.map((c) => ({ ...c, open: c.open * scale, high: c.high * scale, low: c.low * scale, close: c.close * scale }));
+      }
+    }
+  } catch { /* ignore */ }
   throw new Error('semua sumber klines forex gagal');
 }
 
@@ -372,8 +385,18 @@ async function fetchIndexCandles(info: SymbolInfo, limit: number): Promise<Candl
       if (rows.length > 10) return rows.slice(-limit);
     }
   } catch {
-    /* lanjut ke simulasi */
+    /* lanjut ke fallback */
   }
+  // fallback: NewsIntelegence (US500)
+  try {
+    const niPair = info.id === 'SPX' ? 'US500' : info.id;
+    const ni = await getNiPairPrice(niPair);
+    if (ni && ni > 0) {
+      const sim = simulateCandles(info, limit);
+      const scale = ni / sim[sim.length - 1].close;
+      return sim.map((c) => ({ ...c, open: c.open * scale, high: c.high * scale, low: c.low * scale, close: c.close * scale }));
+    }
+  } catch { /* ignore */ }
   throw new Error('semua sumber klines indeks gagal');
 }
 
@@ -393,8 +416,17 @@ async function fetchGoldCandles(info: SymbolInfo, limit: number): Promise<Candle
       }));
     }
   } catch {
-    /* lanjut ke simulasi */
+    /* lanjut ke fallback */
   }
+  // fallback: NewsIntelegence (sumber user)
+  try {
+    const ni = await getNiPairPrice('XAU/USD');
+    if (ni && ni > 0) {
+      const sim = simulateCandles(info, limit);
+      const scale = ni / sim[sim.length - 1].close;
+      return sim.map((c) => ({ ...c, open: c.open * scale, high: c.high * scale, low: c.low * scale, close: c.close * scale }));
+    }
+  } catch { /* ignore */ }
   throw new Error('sumber harga emas gagal');
 }
 
