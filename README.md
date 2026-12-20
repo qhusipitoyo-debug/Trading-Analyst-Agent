@@ -4,13 +4,23 @@ Contoh **agen AI untuk analisis market** — Emas (XAU/USD), Crypto (BTC/ETH),
 Forex (EUR/USD, GBP/USD, USD/JPY), dan Indeks (S&P 500, Dow Jones, Nasdaq 100) —
 dibangun dengan [Vercel AI SDK](https://ai-sdk.dev) (`vercel/ai`).
 
-## Menjalankan
+## Menjalankan (lokal)
 
 ```bash
 npm install
 npm run dev
 # buka http://localhost:3000
 ```
+
+## Deploy ke Vercel (tampil online seperti localhost)
+GitHub Pages **tidak bisa** menjalankan API route Next.js — pakai Vercel:
+
+1. Buka https://vercel.com dan login dengan GitHub.
+2. **Add New Project** → import repo `qhusipitoyo-debug/Trading-Analyst-Agent`.
+3. Framework terdeteksi otomatis (**Next.js**). Klik **Deploy**.
+4. (Opsional) Tambah env `OPENAI_API_KEY` di *Project Settings → Environment Variables* untuk mode LLM asli (tanpa key, mode demo tetap jalan).
+
+> Catatan: `.data/plans.json` (posisi terkunci) disimpan di filesystem lokal; di Vercel serverless file tidak persisten. Untuk penyimpanan online persisten, pindahkan ke Vercel KV/Blob/DB.
 
 **Tanpa API key pun jalan.** Aplikasi otomatis mendeteksi:
 
