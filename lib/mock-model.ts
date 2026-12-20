@@ -48,6 +48,7 @@ function lastUserText(options: LanguageModelV4CallOptions): string {
   const pick = (v: any): string => {
     if (typeof v === 'string') return v;
     if (!v) return '';
+    if (Array.isArray(v)) return v.map(pick).filter(Boolean).join('\n');
     if (typeof v.text === 'string') return v.text;
     if (typeof v.content === 'string') return v.content;
     if (Array.isArray(v.content)) return v.content.map(pick).filter(Boolean).join('\n');
@@ -71,17 +72,42 @@ function lastUserText(options: LanguageModelV4CallOptions): string {
   return '';
 }
 
-function hasToolResults(options: LanguageModelV4CallOptions): boolean {
-  return options.prompt.some((m) => m.role === 'tool' && m.content.length > 0);
+/**
+ * Index pesan user TERAKHIR di prompt, atau -1.
+ * Penting: riwayat chat ikut dikirim ulang oleh useChat, jadi hasil tool dari
+ * giliran sebelumnya TIDAK boleh dipakai untuk menjawab pertanyaan baru.
+ */
+function lastUserIndex(options: LanguageModelV4CallOptions): number {
+  for (let i = options.prompt.length - 1; i >= 0; i--) {
+    if (options.prompt[i].role === 'user') return i;
+  }
+  return -1;
 }
 
+/** Potongan prompt setelah pesan user terakhir = giliran (turn) yang sedang berjalan. */
+function currentTurn(options: LanguageModelV4CallOptions) {
+  const idx = lastUserIndex(options);
+  return idx >= 0 ? options.prompt.slice(idx + 1) : options.prompt;
+}
+
+/** Apakah giliran SEKARANG sudah punya hasil tool (bukan hasil tool turn lama). */
+function hasToolResults(options: LanguageModelV4CallOptions): boolean {
+  return currentTurn(options).some(
+    (m) => m.role === 'tool' && m.content.length > 0,
+  );
+}
+
+/** Ambil hasil tool terbaru HANYA dari giliran sekarang. */
 function findToolResult(options: LanguageModelV4CallOptions, name: string): any {
-  for (const m of options.prompt) {
-    if (m.role !== 'tool') continue;
-    for (const part of m.content) {
-      if (part.type === 'tool-result' && part.toolName === name) {
+  const turn = currentTurn(options);
+  for (let i = turn.length - 1; i >= 0; i--) {
+    const m = turn[i];
+    if (!Array.isArray(m.content)) continue;
+    for (let j = m.content.length - 1; j >= 0; j--) {
+      const part = m.content[j] as any;
+      if (part?.type === 'tool-result' && part.toolName === name) {
         const out = part.output as { type: string; value?: unknown };
-        return out.type === 'json' || out.type === 'text' ? out.value : null;
+        return out && (out.type === 'json' || out.type === 'text') ? out.value : null;
       }
     }
   }
@@ -103,13 +129,14 @@ type Route = 'trade' | 'list' | 'dollar' | 'macro' | 'news' | 'intel' | 'debate'
 
 function routeOf(text: string): Route {
   const t = (text || '').toLowerCase();
-  const asksAsset = /\b(emas|gold|xau|btc|bitcoin|eth|ethereum|eurusd|gbpusd|usdjpy|eur|gbp|jpy|spx|s&p|nasdaq|dow|index|indeks|harga|price|analisis|kondisi|bagaimana|gimana|chart)\b/.test(t);
+  // Hanya kata kunci ASET/harga yang dihitung (bukan kata umum seperti "kondisi"/"analisis")
+  const asksAsset = /\b(emas|gold|xau|btc|bitcoin|eth|ethereum|eurusd|gbpusd|usdjpy|usdcad|audusd|nzdusd|usdchf|gbpjpy|eurjpy|eur|gbp|jpy|spx|s&p|nasdaq|dow|index|indeks|harga|price|chart|kripto|crypto)\b/.test(t);
 
   if (/daftar posisi|posisi saya|list posisi|cek posisi|open posisi|posisi terkunci/.test(t))
     return 'list';
   if (/kunci|lock|entry|\bbuy\b|\bsell\b|\blong\b|\bshort\b|take profit|stop loss|\btp\b|\bsl\b|posisi/.test(t))
     return 'trade';
-  if (/tim|multi.?agent|debat|debate|proyeksi|akurat|lengkap|kolaborasi|interaksi/.test(t))
+  if (/\btim\b|multi.?agent|debat|debate|proyeksi|akurat|lengkap|kolaborasi|interaksi/.test(t))
     return 'debate';
 
   // pertanyaan jam/sesi pasar (hanya jika memang soal jam/sesi, bukan kondisi aset)
@@ -122,7 +149,7 @@ function routeOf(text: string): Route {
   // NewsIntelegence
   if (/newsintele|intele|komposit|risk.?sentiment|fear.?(and|&).?greed|gold.?driver|sentimen pasar|makro.?mikro|sumber data/.test(t))
     return 'intel';
-  if (/ipo|anthropic|berita|\bnews\b|headline/.test(t)) return 'news';
+  if (/\bipo\b|anthropic|berita|\bnews\b|headline/.test(t)) return 'news';
   if (/ekonomi|kalender|event|cpi|fomc|nfp|inflasi|suku bunga/.test(t) || (/\bmakro\b|\bmacro\b/.test(t) && !asksAsset))
     return 'macro';
   if (/dolar|dollar|dxy/.test(t) && !asksAsset) return 'dollar';
