@@ -13,6 +13,28 @@ import type {
 } from '@ai-sdk/provider';
 import { resolveSymbol } from './market';
 
+/** Paksa deteksi simbol dari kata kunci eksplisit (anti-default-BTC). */
+function resolveSymbolExplicit(text: string): string {
+  const t = (text || '').toLowerCase();
+  // urutan penting: cek pair spesifik dulu
+  if (/\b(xauusd|xau\/usd|xau|gold|emas)\b/.test(t) || t.includes('xau')) return 'XAUUSD';
+  if (/\b(eurusd|eur\/usd|euro)\b/.test(t) || t.includes('eur/usd')) return 'EURUSD';
+  if (/\b(gbpusd|gbp\/usd|pound|sterling|cable)\b/.test(t) || t.includes('gbp/usd')) return 'GBPUSD';
+  if (/\b(usdjpy|usd\/jpy|yen)\b/.test(t) || t.includes('usd/jpy')) return 'USDJPY';
+  if (/\b(usdcad|usd\/cad)\b/.test(t)) return 'USDCAD';
+  if (/\b(audusd|aud\/usd)\b/.test(t)) return 'AUDUSD';
+  if (/\b(nzdusd|nzd\/usd)\b/.test(t)) return 'NZDUSD';
+  if (/\b(usdchf|usd\/chf|franc)\b/.test(t)) return 'USDCHF';
+  if (/\b(gbpjpy|gbp\/jpy)\b/.test(t)) return 'GBPJPY';
+  if (/\b(eurjpy|eur\/jpy)\b/.test(t)) return 'EURJPY';
+  if (/\b(spx|s&p|sp500|us500|snp500|nasdaq|ndx|dow|dji|index|indeks|s&p 500)\b/.test(t)) return /\b(dji|dow)\b/.test(t) ? 'DJI' : /\b(ndx|nasdaq)\b/.test(t) ? 'NDX' : 'SPX';
+  if (/\b(ethusd|eth\/usd|ethusdt|eth|ethereum)\b/.test(t)) return 'ETHUSDT';
+  if (/\b(btcusd|btc\/usd|btcusdt|btc|bitcoin)\b/.test(t)) return 'BTCUSDT';
+  // fallback ke resolver bawaan
+  const r = resolveSymbol(text || '');
+  return r?.id || 'BTCUSDT';
+}
+
 const USAGE: LanguageModelV4Usage = {
   inputTokens: { total: 150, noCache: 150, cacheRead: undefined, cacheWrite: undefined },
   outputTokens: { total: 100, text: 100, reasoning: undefined },
@@ -24,12 +46,24 @@ function sleep(ms: number) {
 
 function lastUserText(options: LanguageModelV4CallOptions): string {
   for (let i = options.prompt.length - 1; i >= 0; i--) {
-    const msg = options.prompt[i];
+    const msg = options.prompt[i] as any;
     if (msg.role === 'user') {
-      return msg.content
-        .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
-        .map((p) => p.text)
+      const parts = Array.isArray(msg.content) ? msg.content : [];
+      const text = parts
+        .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
+        .filter(Boolean)
         .join('\n');
+      if (text) return text;
+      // fallback: content bisa string
+      if (typeof msg.content === 'string') return msg.content;
+    }
+  }
+  // fallback terakhir: cari teks user di mana pun
+  for (let i = options.prompt.length - 1; i >= 0; i--) {
+    const msg = options.prompt[i] as any;
+    if (Array.isArray(msg.content)) {
+      const text = msg.content.map((p: any) => p?.text || '').filter(Boolean).join('\n');
+      if (text && msg.role !== 'tool') return text;
     }
   }
   return '';
@@ -117,7 +151,7 @@ function buildToolCalls(text: string): LanguageModelV4Content[] {
           toolCallId: 'c_plan',
           toolName: 'lockTradePlan',
           input: JSON.stringify({
-            symbol: resolveSymbol(text).id,
+            symbol: resolveSymbolExplicit(text),
             direction,
             mode,
             ...(expiryHours ? { expiryHours } : {}),
@@ -137,7 +171,7 @@ function buildToolCalls(text: string): LanguageModelV4Content[] {
           type: 'tool-call',
           toolCallId: 'c_debate',
           toolName: 'runAgentDebate',
-          input: JSON.stringify({ symbol: resolveSymbol(text).id }),
+          input: JSON.stringify({ symbol: resolveSymbolExplicit(text) }),
         },
       ];
     case 'intel': {
@@ -197,13 +231,15 @@ function buildToolCalls(text: string): LanguageModelV4Content[] {
           input: '{}',
         },
       ];
-    default:
+    default: {
+      // deteksi simbol eksplisit agar tidak jatuh ke default BTC
+      const sym = resolveSymbolExplicit(text);
       return [
         {
           type: 'tool-call',
           toolCallId: 'c_snap',
           toolName: 'getMarketSnapshot',
-          input: JSON.stringify({ symbol: resolveSymbol(text).id }),
+          input: JSON.stringify({ symbol: sym }),
         },
         {
           type: 'tool-call',
@@ -212,6 +248,7 @@ function buildToolCalls(text: string): LanguageModelV4Content[] {
           input: '{}',
         },
       ];
+    }
   }
 }
 
