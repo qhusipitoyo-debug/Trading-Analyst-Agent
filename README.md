@@ -204,6 +204,53 @@ Semua angka dari tool live (bukan karangan). Trigger: *"Analisa tim multi-agent 
 - "Harga pasar di NewsIntelegence gimana?"
 - "Beri aku ringkasan data NewsIntelegence lengkap"
 
+## ⏰ Cron monitor 24/7 + notifikasi (real-time di latar belakang)
+
+Tanpa cron, status posisi hanya dievaluasi saat ada yang membuka halaman. Dengan endpoint
+`/api/cron/monitor`, server memantau **sendiri** walau tidak ada browser terbuka:
+
+1. Semua posisi terkunci dievaluasi terhadap harga live → auto-close **SL/TP2**, **auto-expire**,
+   dan perubahan status (`waiting-entry → active → tp1-hit → …`).
+2. Event **High-impact** mendatang dari NewsIntelegence dicek; diingatkan bila rilis
+   ≤ `EVENT_LEAD_MINUTES` (default 60 menit).
+3. Notifikasi dikirim ke kanal yang env-nya diisi (Telegram / webhook / email).
+4. State dedupe disimpan di KV (`trading-agent:notify-state`, atau `NOTIFY_STATE_KV_KEY`),
+   fallback file lokal `.data/notify-state.json` — alert tidak dikirim dua kali.
+
+### Env yang perlu diisi (Vercel → Project → Settings → Environment Variables)
+| Env | Fungsi |
+|---|---|
+| `CRON_SECRET` | Rahasia endpoint. Vercel Cron otomatis mengirim `Authorization: Bearer <CRON_SECRET>`. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Notifikasi Telegram (buat bot via @BotFather; chat id bisa didapat dari @userinfobot). Bisa beberapa chat id dipisah koma. |
+| `NOTIFY_WEBHOOK_URL` | Webhook generik (Discord/Slack/Google Chat/server sendiri). |
+| `RESEND_API_KEY`, `NOTIFY_EMAIL_TO` (+ opsional `NOTIFY_EMAIL_FROM`) | Email via Resend. |
+| `EVENT_LEAD_MINUTES` | Jendela peringatan event high-impact (5–240 menit, default 60). |
+
+Minimal isi **satu** kanal notifikasi; tanpa kanal, cron tetap mengevaluasi posisi & menutup
+posisi SL/TP2/expired, hanya tidak mengirim pesan.
+
+### Jadwal
+- `vercel.json` berisi cron harian `0 0 * * *` (aman untuk paket **Hobby** Vercel — Hobby hanya
+  mengizinkan cron 1×/hari; ekspresi lebih rapat ditolak saat deploy).
+- **Tiap 5 menit / tiap menit**:
+  - Paket Vercel **Pro**: ubah `vercel.json` → `"schedule": "*/5 * * * *"` (atau `"* * * * *"`), redeploy.
+  - Paket **Hobby**: pakai cron eksternal gratis (mis. cron-job.org) yang memanggil
+    `https://<domain-anda>/api/cron/monitor?secret=<CRON_SECRET>` tiap 5 menit, atau
+    `...&lead=60`.
+
+### Tes / pratinjau
+```bash
+# pratinjau alert tanpa mengirim notifikasi & tanpa mengubah state
+curl "https://<domain>/api/cron/monitor?dryRun=1&secret=<CRON_SECRET>"
+# jalankan sungguhan (kirim notifikasi)
+curl "https://<domain>/api/cron/monitor?secret=<CRON_SECRET>"
+```
+Respons JSON berisi `plans`, `events`, `alerts`, `message`, `notifications` (status per kanal),
+`stateUpdated`, dan `errors`.
+
+> Catatan: cron tetap berupa pengecekan berkala (bukan tick per detik). Semakin rapat jadwalnya
+> (mis. tiap menit di Pro), semakin cepat TP/SL/expiry terdeteksi. Semua tetap bukan nasihat keuangan.
+
 ## Catatan
 
 - Loop tool dibatasi `stopWhen: stepCountIs(4)` agar hemat token.

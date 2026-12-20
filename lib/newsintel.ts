@@ -19,7 +19,9 @@ export type NewsIntelResult =
   | { ok: true; section: NiSection; [k: string]: unknown }
   | { ok: false; reason: string };
 
-const BASE = 'https://qhusipitoyo-debug.github.io/NewsIntelegence/data';
+const BASE = (
+  process.env.NEWSINTEL_BASE_URL || 'https://qhusipitoyo-debug.github.io/NewsIntelegence/data'
+).replace(/\/$/, '');
 
 // ---------------------------------------------------------------------------
 // Fetch + cache
