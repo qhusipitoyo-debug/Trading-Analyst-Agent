@@ -32,8 +32,33 @@ GitHub Pages **tidak bisa** menjalankan API route Next.js — pakai Vercel:
 
 | Kondisi | Model yang dipakai | Data market |
 |---|---|---|
-| Tanpa `OPENAI_API_KEY` | `MockLanguageModelV4` (demo) | ✅ Tetap data asli (API gratis) |
+| Tanpa `OPENAI_API_KEY` | AI gratis untuk pertanyaan umum + `MockLanguageModelV4` untuk topik market | ✅ Tetap data asli (API gratis) |
 | Dengan `OPENAI_API_KEY` | Model OpenAI sungguhan | ✅ Data asli |
+
+## AI gratis (tanpa API key berbayar)
+
+Chat tetap bisa menjawab pertanyaan umum tanpa biaya:
+
+- **Topik market/posisi** (`analisis BTC`, `kunci posisi EURUSD`, `jam sesi London`, …)
+  → agen trading dengan tool market sungguhan (model demo bila `OPENAI_API_KEY` kosong).
+- **Pertanyaan umum** (`siapa presiden Indonesia?`, `apa itu inflasi?`, …)
+  → LLM gratis tanpa tool (`generalAgent`), default ke **Pollinations**
+  (`https://text.pollinations.ai/openai`, model `openai-fast`) — tanpa pendaftaran/key.
+
+Konfigurasi (opsional, Vercel → Environment Variables):
+
+| Env | Fungsi |
+|---|---|
+| `FREE_AI_BASE_URL` | Endpoint OpenAI-compatible (default `https://text.pollinations.ai/openai`) |
+| `FREE_AI_API_KEY` | Key provider gratis (default `free`) |
+| `FREE_AI_MODEL` | Nama model (default `openai-fast`) |
+| `AI_DEMO=1` | Matikan jalur AI gratis → kembali ke mock sepenuhnya |
+
+Provider gratis lain yang kompatibel: **Groq** (`https://api.groq.com/openai/v1`),
+**Gemini** (`https://generativelanguage.googleapis.com/v1beta/openai/`),
+**OpenRouter** (`https://openrouter.ai/api/v1`, pilih model `:free`), atau
+**Ollama** lokal (`http://localhost:11434/v1`). Tanpa key, Pollinations membatasi
+1 balasan per 45 detik per network; API key gratis atau provider di atas menghilangkan batas itu.
 
 Untuk mengaktifkan model LLM asli (reasoning penuh, jawaban lebih adaptif):
 

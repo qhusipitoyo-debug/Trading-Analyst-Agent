@@ -127,10 +127,13 @@ function fmt(n: number, digits = 2): string {
 
 type Route = 'trade' | 'list' | 'dollar' | 'macro' | 'news' | 'intel' | 'debate' | 'sessions' | 'market';
 
-function routeOf(text: string): Route {
+// Kata kunci ASET/harga (bukan kata umum seperti "kondisi"/"analisis")
+const ASSET_RE =
+  /\b(emas|gold|xau|btc|bitcoin|eth|ethereum|eurusd|gbpusd|usdjpy|usdcad|audusd|nzdusd|usdchf|gbpjpy|eurjpy|eur|gbp|jpy|spx|s&p|nasdaq|dow|index|indeks|harga|price|chart|kripto|crypto)\b/;
+
+export function routeOf(text: string): Route {
   const t = (text || '').toLowerCase();
-  // Hanya kata kunci ASET/harga yang dihitung (bukan kata umum seperti "kondisi"/"analisis")
-  const asksAsset = /\b(emas|gold|xau|btc|bitcoin|eth|ethereum|eurusd|gbpusd|usdjpy|usdcad|audusd|nzdusd|usdchf|gbpjpy|eurjpy|eur|gbp|jpy|spx|s&p|nasdaq|dow|index|indeks|harga|price|chart|kripto|crypto)\b/.test(t);
+  const asksAsset = ASSET_RE.test(t);
 
   if (/daftar posisi|posisi saya|list posisi|cek posisi|open posisi|posisi terkunci/.test(t))
     return 'list';
@@ -154,6 +157,16 @@ function routeOf(text: string): Route {
     return 'macro';
   if (/dolar|dollar|dxy/.test(t) && !asksAsset) return 'dollar';
   return 'market';
+}
+
+/**
+ * Apakah pesan sebaiknya ditangani agen trading (punya tool market/posisi)?
+ * Route selain 'market' selalu trading; route 'market' hanya jika menyebut aset/harga.
+ * Pertanyaan umum ("siapa presiden Indonesia?") → false → dijawab AI gratis.
+ */
+export function isTradingTopic(text: string): boolean {
+  const t = (text || '').toLowerCase();
+  return routeOf(t) !== 'market' || ASSET_RE.test(t);
 }
 
 function buildToolCalls(text: string): LanguageModelV4Content[] {

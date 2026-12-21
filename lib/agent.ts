@@ -5,7 +5,7 @@
 //   - Dengan OPENAI_API_KEY → model OpenAI sungguhan (reasoning penuh)
 
 import { ToolLoopAgent, stepCountIs, tool } from 'ai';
-import { openai } from '@ai-sdk/openai';
+import { createOpenAI, openai } from '@ai-sdk/openai';
 import { z } from 'zod';
 import { createDemoModel } from './mock-model';
 import {
@@ -24,6 +24,41 @@ export const demoMode = !process.env.OPENAI_API_KEY;
 const model = demoMode
   ? createDemoModel()
   : openai(process.env.OPENAI_MODEL || 'gpt-4o-mini');
+
+// ---------------------------------------------------------------------------
+// AI gratis (tanpa API key berbayar)
+// ---------------------------------------------------------------------------
+// Jalur ini dipakai untuk pertanyaan UMUM saat tidak ada OPENAI_API_KEY.
+// Default: Pollinations — endpoint OpenAI-compatible, gratis tanpa pendaftaran.
+// Bisa diganti provider gratis lain lewat env:
+//   FREE_AI_BASE_URL, FREE_AI_API_KEY, FREE_AI_MODEL
+// Contoh:
+//   • Groq      : https://api.groq.com/openai/v1        (API key gratis)
+//   • Gemini    : https://generativelanguage.googleapis.com/v1beta/openai/
+//   • OpenRouter: https://openrouter.ai/api/v1          (model :free)
+//   • Ollama    : http://localhost:11434/v1             (lokal, tanpa key)
+// Set AI_DEMO=1 untuk mematikan jalur AI gratis (kembali ke mock).
+const FREE_BASE_URL = process.env.FREE_AI_BASE_URL || 'https://text.pollinations.ai/openai';
+const FREE_API_KEY = process.env.FREE_AI_API_KEY || 'free';
+const FREE_MODEL = process.env.FREE_AI_MODEL || 'openai-fast';
+
+export const freeAiEnabled = process.env.AI_DEMO !== '1';
+
+const freeProvider = createOpenAI({ baseURL: FREE_BASE_URL, apiKey: FREE_API_KEY });
+
+/** Agent AI umum (tanpa tool) untuk pertanyaan di luar topik market. */
+export const generalAgent = freeAiEnabled
+  ? new ToolLoopAgent({
+      // Pollinations & banyak provider gratis hanya mendukung Chat Completions
+      // (bukan Responses API bawaan OpenAI) → paksa .chat()
+      model: freeProvider.chat(FREE_MODEL),
+      instructions: `You are a helpful general AI assistant inside the Trading Analyst Agent app.
+Answer any question the user asks (general knowledge, science, coding, everyday topics) clearly and accurately, in Bahasa Indonesia.
+Keep answers concise. If the question asks about live market prices or locked positions, briefly say that the trading panel/agent handles live market data.
+Never claim to give financial advice.`,
+      stopWhen: stepCountIs(1),
+    })
+  : null;
 
 const INSTRUCTIONS = `You are a professional market analyst agent for gold (XAU/USD), crypto (BTC/ETH),
 forex (EUR/USD, GBP/USD, USD/JPY, USD/CHF, AUD/USD, USD/CAD, NZD/USD, EUR/JPY, GBP/JPY), and
