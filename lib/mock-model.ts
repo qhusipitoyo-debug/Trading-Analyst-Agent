@@ -627,7 +627,18 @@ function formatDebate(r: any): string {
   if (!r?.ok) return `⚠️ Debat agent gagal: ${r?.reason ?? 'error'}`;
   const lines: string[] = [];
   lines.push(`## 🤝 Analisa Tim Multi-Agent (Swarm) — ${r.name} (${r.symbol})`);
-  lines.push(`_Data riil: harga ${r.dataFreshness?.price ?? '-'} · NewsIntelegence ${r.dataFreshness?.newsintel ?? '-'}_`);
+  const q = r.dataQuality;
+  if (q) {
+    lines.push(
+      `_Kualitas data: harga ${q.priceSource} @ ${q.priceFetchedAt ?? '-'} · NewsIntelegence ${q.newsIntelAge ?? '-'}_`,
+    );
+    if (q.limitations?.length) {
+      lines.push('_Keterbatasan (validitas analisis):_');
+      for (const l of q.limitations) lines.push(`- ⚠️ ${l}`);
+    }
+  } else {
+    lines.push(`_Data riil: harga ${r.dataFreshness?.price ?? '-'} · NewsIntelegence ${r.dataFreshness?.newsintel ?? '-'}_`);
+  }
   lines.push('');
   const render = (v: any) => {
     if (!v) return;

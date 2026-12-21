@@ -196,6 +196,10 @@ dipetakan ke sumber data kita):
 3. **TechnicalAgent** — harga/RSI/SMA/EMA/SR/volatilitas
 4. **RiskDecisionAgent** — debat Bull vs Bear, cek konflik, keputusan BUY/SELL/NO-TRADE + skenario + invalidasi
 
+Hasilnya juga menyertakan `dataQuality` (harga live/simulasi + umur data NewsIntelegence) dan
+daftar `limitations` (mis. forex/indeks memakai data harian, index selain US500 tanpa data
+NewsIntelegence, event high-impact terdekat) agar validitas analisa transparan.
+
 Semua angka dari tool live (bukan karangan). Trigger: *"Analisa tim multi-agent BTC (proyeksi)"*.
 
 ### Alur pertanyaan → tool (mode demo tanpa API key)

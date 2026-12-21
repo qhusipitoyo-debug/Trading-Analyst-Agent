@@ -30,6 +30,12 @@ export type DebateResult = {
   name: string;
   generatedAt: string;
   dataFreshness: { newsintel: string | null; price: string };
+  dataQuality: {
+    priceSource: 'live' | 'simulated';
+    priceFetchedAt: string;
+    newsIntelAge: string | null;
+    limitations: string[];
+  };
   macro: AgentView; // (kompat) = macro+kalender
   sentiment: AgentView; // flow/sentimen
   technical: AgentView;
@@ -262,6 +268,26 @@ export async function runAgentDebate(symbolText: string): Promise<DebateResult> 
     const technical = technicalAgent(snap);
     const risk = riskDecisionAgent(snap.symbol, macro, sentiment, technical, snap, calendar);
 
+    // Keterbatasan data → bagian validitas analisis (jujur, bukan klaim pasti)
+    const limitations: string[] = [];
+    if (snap.source === 'simulated') {
+      limitations.push('Harga/indikator SIMULASI karena sumber live gagal — kesimpulan teknikal kurang valid.');
+    } else {
+      limitations.push('Harga dari API publik gratis (bisa delay, bukan data berlisensi).');
+    }
+    if (snap.assetClass === 'forex' || snap.assetClass === 'index') {
+      limitations.push('Forex/indeks memakai data HARIAN (bukan intraday) — kurang cocok untuk scalping.');
+    }
+    if (snap.assetClass === 'index' && snap.symbol !== 'SPX') {
+      limitations.push('NewsIntelegence hanya menyediakan index US500; konteks index ini terbatas.');
+    }
+    if (!(sentimentData as any)?.ok) {
+      limitations.push('Sentimen NewsIntelegence tidak tersedia saat analisa.');
+    }
+    if (calendar?.ok && Array.isArray((calendar as any).events) && (calendar as any).events.length > 0) {
+      limitations.push('Ada event high-impact terdekat — volatilitas bisa membatalkan skenario.');
+    }
+
     const consensus =
       `Macro: ${macro.bias} (${macro.confidence}%) · Sentimen/Flow: ${sentiment.bias} (${sentiment.confidence}%) · ` +
       `Teknikal: ${technical.bias} (${technical.confidence}%) → Risk: ${risk.decision} (${risk.confidence}%). ` +
@@ -273,6 +299,12 @@ export async function runAgentDebate(symbolText: string): Promise<DebateResult> 
       name: snap.name,
       generatedAt: new Date().toISOString(),
       dataFreshness: { newsintel: ageMin((sentimentData as any)?.generatedAt), price: snap.fetchedAt },
+      dataQuality: {
+        priceSource: snap.source,
+        priceFetchedAt: snap.fetchedAt,
+        newsIntelAge: ageMin((sentimentData as any)?.generatedAt),
+        limitations,
+      },
       macro,
       sentiment,
       technical,
