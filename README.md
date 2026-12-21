@@ -1,7 +1,8 @@
 # 📈 Trading Analyst Agent (Vercel AI SDK)
 
 Contoh **agen AI untuk analisis market** — Emas (XAU/USD), Crypto (BTC/ETH),
-Forex (EUR/USD, GBP/USD, USD/JPY), dan Indeks (S&P 500, Dow Jones, Nasdaq 100) —
+Forex (EUR/USD, GBP/USD, USD/JPY, USD/CHF, AUD/USD, USD/CAD, NZD/USD, EUR/JPY, GBP/JPY), dan
+Indeks (S&P 500, Dow Jones, Nasdaq 100, Nikkei 225, FTSE 100, DAX 40, Hang Seng) —
 dibangun dengan [Vercel AI SDK](https://ai-sdk.dev) (`vercel/ai`).
 
 ## Menjalankan (lokal)
@@ -88,15 +89,15 @@ Data source (lib/market.ts, tanpa API key):
 
 ## Live ticker (realtime)
 
-Ticker di atas chat menampilkan 6 simbol dengan tingkat kebaruan berbeda
+Ticker di atas chat menampilkan 16 simbol dengan tingkat kebaruan berbeda
 (dot berwarna = kualitas data, hover untuk keterangan):
 
 | Simbol | Sumber | Kualitas |
 |---|---|---|
 | BTC/USDT, ETH/USDT | **WebSocket Binance** (miniTicker) → fallback REST Binance → CoinGecko → Coinbase | 🟢 live (tick-by-tick) |
 | XAU/USD | gold-api.com, polling 30 detik | 🟡 polling |
-| EUR/USD, USD/JPY | Frankfurter/ECB, polling 60 detik | 🔵 harian |
-| S&P 500 | Stooq, polling 60 detik | 🔵 harian |
+| EUR/USD, USD/JPY, USD/CHF, AUD/USD, USD/CAD, NZD/USD, EUR/JPY, GBP/JPY | Frankfurter/ECB, polling 60 detik | 🔵 harian |
+| S&P 500, Nikkei 225, FTSE 100, DAX 40, Hang Seng | Stooq, polling 60 detik | 🔵 harian |
 
 Rantai WebSocket dicoba berurutan (masing-masing timeout 3,5 detik):
 `stream.binance.com:9443` → `stream.binance.com:443` → `data-stream.binance.vision`

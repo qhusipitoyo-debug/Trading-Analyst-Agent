@@ -26,7 +26,8 @@ const model = demoMode
   : openai(process.env.OPENAI_MODEL || 'gpt-4o-mini');
 
 const INSTRUCTIONS = `You are a professional market analyst agent for gold (XAU/USD), crypto (BTC/ETH),
-forex (EUR/USD, GBP/USD, USD/JPY), and equity indices (S&P 500, Dow Jones, Nasdaq 100).
+forex (EUR/USD, GBP/USD, USD/JPY, USD/CHF, AUD/USD, USD/CAD, NZD/USD, EUR/JPY, GBP/JPY), and
+equity indices (S&P 500, Dow Jones, Nasdaq 100, Nikkei 225, FTSE 100, DAX 40, Hang Seng).
 
 Rules:
 1. For any price/market question, call getMarketSnapshot first. Call getMarketSessions
@@ -48,7 +49,8 @@ Rules:
      'markets' = snapshot harga (XAU/BTC/ETH/forex/US500 + konsensus multi-provider).
      Selalu sebut generatedAt/freshness-nya; bila stale atau gagal, katakan jujur.
    • getDollarContext → DXY + dollar sentiment. Dollar strength (DXY ↑) pressurizes gold &
-     BTC and EUR/USD/GBP/USD; dollar weakness does the opposite. TP distances are already
+     BTC and EUR/USD/GBP/USD/AUD/USD/NZD/USD, but supports USD/JPY/USD/CHF/USD/CAD; dollar
+     weakness does the opposite. TP distances are already
      auto-adjusted ±10% (±5% for indices) from this sentiment when locking a plan — explain
      the tpAdjust shown in the result.
    • getEconomicCalendar → upcoming High-impact events (CPI, NFP, FOMC...). Warn the user
@@ -78,11 +80,11 @@ export const tradingAgent = new ToolLoopAgent({
   tools: {
     getMarketSnapshot: tool({
       description:
-        'Ambil harga terkini, perubahan 24 jam, dan indikator teknikal (RSI-14, SMA-20/50, EMA-20, support/resistance) untuk sebuah simbol. Simbol contoh: BTCUSDT, ETHUSDT, XAUUSD, EURUSD, GBPUSD, USDJPY, SPX, DJI, NDX.',
+        'Ambil harga terkini, perubahan 24 jam, dan indikator teknikal (RSI-14, SMA-20/50, EMA-20, support/resistance) untuk sebuah simbol. Simbol contoh: BTCUSDT, ETHUSDT, XAUUSD, EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD, USDCAD, NZDUSD, EURJPY, GBPJPY, SPX, DJI, NDX, N225, FTSE, DAX, HSI.',
       inputSchema: z.object({
         symbol: z
           .string()
-          .describe('Simbol pasar, mis. "BTCUSDT", "XAUUSD", "EURUSD", "SPX"'),
+          .describe('Simbol pasar, mis. "BTCUSDT", "XAUUSD", "EURUSD", "USDCHF", "SPX", "N225"'),
       }),
       execute: async ({ symbol }) => getMarketSnapshot(symbol),
     }),
@@ -96,7 +98,7 @@ export const tradingAgent = new ToolLoopAgent({
       description:
         'KUNCI posisi buy/sell baru: hitung entry, stop loss (invalidation), TP1/TP2 dari kondisi market (volatilitas + support/resistance + trend) lalu simpan permanen. Level tidak berubah setelah dibuat.',
       inputSchema: z.object({
-        symbol: z.string().describe('Simbol pasar, mis. "BTCUSDT", "XAUUSD", "SPX"'),
+        symbol: z.string().describe('Simbol pasar, mis. "BTCUSDT", "XAUUSD", "EURUSD", "USDCHF", "SPX", "DAX"'),
         direction: z
           .enum(['auto', 'buy', 'sell'])
           .describe('auto = biarkan agent pilih dari bias teknikal'),
@@ -176,7 +178,7 @@ export const tradingAgent = new ToolLoopAgent({
       inputSchema: z.object({
         symbol: z
           .string()
-          .describe('Simbol pasar, mis. "BTCUSDT", "XAUUSD", "EURUSD", "SPX"'),
+          .describe('Simbol pasar, mis. "BTCUSDT", "XAUUSD", "EURUSD", "GBPJPY", "SPX", "HSI"'),
       }),
       execute: async ({ symbol }) => runAgentDebate(symbol),
     }),

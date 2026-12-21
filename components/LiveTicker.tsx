@@ -4,7 +4,7 @@
 //   • BTC/ETH  : WebSocket Binance (miniTicker) → fallback REST Binance → fallback Coinbase
 //   • Emas     : gold-api.com (polling 30 detik)
 //   • Forex    : Frankfurter/ECB (polling 60 detik, data harian)
-//   • S&P 500  : Stooq (polling 5 menit, data harian)
+//   • Indeks   : Stooq (polling 60 detik, data harian)
 
 import { useEffect, useState } from 'react';
 
@@ -31,7 +31,17 @@ const INITIAL: Record<string, Quote> = {
   XAUUSD: { label: 'XAU/USD', price: null, changePct: null, quality: 'poll', digits: 2 },
   EURUSD: { label: 'EUR/USD', price: null, changePct: null, quality: 'daily', digits: 4 },
   USDJPY: { label: 'USD/JPY', price: null, changePct: null, quality: 'daily', digits: 2 },
+  USDCHF: { label: 'USD/CHF', price: null, changePct: null, quality: 'daily', digits: 4 },
+  AUDUSD: { label: 'AUD/USD', price: null, changePct: null, quality: 'daily', digits: 4 },
+  USDCAD: { label: 'USD/CAD', price: null, changePct: null, quality: 'daily', digits: 4 },
+  NZDUSD: { label: 'NZD/USD', price: null, changePct: null, quality: 'daily', digits: 4 },
+  EURJPY: { label: 'EUR/JPY', price: null, changePct: null, quality: 'daily', digits: 2 },
+  GBPJPY: { label: 'GBP/JPY', price: null, changePct: null, quality: 'daily', digits: 2 },
   SPX: { label: 'S&P 500', price: null, changePct: null, quality: 'daily', digits: 1 },
+  N225: { label: 'Nikkei 225', price: null, changePct: null, quality: 'daily', digits: 1 },
+  FTSE: { label: 'FTSE 100', price: null, changePct: null, quality: 'daily', digits: 1 },
+  DAX: { label: 'DAX 40', price: null, changePct: null, quality: 'daily', digits: 1 },
+  HSI: { label: 'Hang Seng', price: null, changePct: null, quality: 'daily', digits: 1 },
 };
 
 const ORDER = Object.keys(INITIAL);
@@ -243,40 +253,64 @@ export default function LiveTicker() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- Forex (ECB) + S&P 500: data harian ----
+  // ---- Forex (ECB) + indeks (Stooq): data harian ----
   useEffect(() => {
     const tick = async () => {
-      // Forex: base USD → EURUSD = 1/(USD→EUR), USDJPY = (USD→JPY)
+      // Forex: Frankfurter berbasis USD → harga pair BASE/QUOTE = QUOTE / BASE
       try {
         const j = await getJson('https://api.frankfurter.app/latest?base=USD');
         const r = j?.rates ?? {};
-        if (r.EUR) patch('EURUSD', { price: 1 / r.EUR, quality: 'daily' });
-        if (r.JPY) patch('USDJPY', { price: r.JPY, quality: 'daily' });
-      } catch {
-        /* ignore */
-      }
-      // S&P 500: CSV harian Stooq
-      try {
-        const csv = await getText('https://stooq.com/q/d/l/?s=%5Espx&i=d');
-        const rows = csv
-          .trim()
-          .split('\n')
-          .slice(1)
-          .map((l) => l.split(','))
-          .filter((c) => c.length >= 5 && Number.isFinite(Number(c[4])))
-          .map((c) => Number(c[4]));
-        if (rows.length >= 2) {
-          const last = rows[rows.length - 1];
-          const prev = rows[rows.length - 2];
-          patch('SPX', {
-            price: last,
-            changePct: prev ? ((last - prev) / prev) * 100 : null,
-            quality: 'daily',
-          });
+        const PAIRS: Record<string, [string, string]> = {
+          EURUSD: ['EUR', 'USD'],
+          USDJPY: ['USD', 'JPY'],
+          USDCHF: ['USD', 'CHF'],
+          AUDUSD: ['AUD', 'USD'],
+          USDCAD: ['USD', 'CAD'],
+          NZDUSD: ['NZD', 'USD'],
+          EURJPY: ['EUR', 'JPY'],
+          GBPJPY: ['GBP', 'JPY'],
+        };
+        for (const [sym, [base, quote]] of Object.entries(PAIRS)) {
+          const b = base === 'USD' ? 1 : r[base];
+          const q = quote === 'USD' ? 1 : r[quote];
+          if (b && q) patch(sym, { price: q / b, quality: 'daily' });
         }
       } catch {
         /* ignore */
       }
+      // Indeks: CSV harian Stooq (paralel, tiap simbol punya fallback sendiri)
+      const INDEX_STOOQ: Record<string, string> = {
+        SPX: '^spx',
+        N225: '^nkx',
+        FTSE: '^ukx',
+        DAX: '^dax',
+        HSI: '^hsi',
+      };
+      await Promise.all(
+        Object.entries(INDEX_STOOQ).map(async ([sym, code]) => {
+          try {
+            const csv = await getText(`https://stooq.com/q/d/l/?s=${encodeURIComponent(code)}&i=d`);
+            const rows = csv
+              .trim()
+              .split('\n')
+              .slice(1)
+              .map((l) => l.split(','))
+              .filter((c) => c.length >= 5 && Number.isFinite(Number(c[4])))
+              .map((c) => Number(c[4]));
+            if (rows.length >= 2) {
+              const last = rows[rows.length - 1];
+              const prev = rows[rows.length - 2];
+              patch(sym, {
+                price: last,
+                changePct: prev ? ((last - prev) / prev) * 100 : null,
+                quality: 'daily',
+              });
+            }
+          } catch {
+            /* biarkan nilai terakhir */
+          }
+        }),
+      );
     };
     tick();
     const id = setInterval(tick, 60_000);

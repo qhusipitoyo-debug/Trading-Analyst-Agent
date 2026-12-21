@@ -72,6 +72,54 @@ export const SYMBOLS: SymbolInfo[] = [
     currency: 'JPY',
   },
   {
+    id: 'USDCHF',
+    display: 'USD/CHF',
+    name: 'US Dollar vs Swiss Franc',
+    assetClass: 'forex',
+    aliases: ['usdchf', 'usd/chf', 'swiss franc', 'franc', 'chf'],
+    currency: 'CHF',
+  },
+  {
+    id: 'AUDUSD',
+    display: 'AUD/USD',
+    name: 'Australian Dollar vs US Dollar',
+    assetClass: 'forex',
+    aliases: ['audusd', 'aud/usd', 'aussie', 'australian dollar'],
+    currency: 'USD',
+  },
+  {
+    id: 'USDCAD',
+    display: 'USD/CAD',
+    name: 'US Dollar vs Canadian Dollar',
+    assetClass: 'forex',
+    aliases: ['usdcad', 'usd/cad', 'canadian dollar', 'kanada'],
+    currency: 'CAD',
+  },
+  {
+    id: 'NZDUSD',
+    display: 'NZD/USD',
+    name: 'New Zealand Dollar vs US Dollar',
+    assetClass: 'forex',
+    aliases: ['nzdusd', 'nzd/usd', 'kiwi', 'new zealand'],
+    currency: 'USD',
+  },
+  {
+    id: 'EURJPY',
+    display: 'EUR/JPY',
+    name: 'Euro vs Japanese Yen',
+    assetClass: 'forex',
+    aliases: ['eurjpy', 'eur/jpy', 'euro yen'],
+    currency: 'JPY',
+  },
+  {
+    id: 'GBPJPY',
+    display: 'GBP/JPY',
+    name: 'Poundsterling vs Japanese Yen',
+    assetClass: 'forex',
+    aliases: ['gbpjpy', 'gbp/jpy', 'pound yen'],
+    currency: 'JPY',
+  },
+  {
     id: 'SPX',
     display: 'S&P 500',
     name: 'Indeks S&P 500',
@@ -94,6 +142,38 @@ export const SYMBOLS: SymbolInfo[] = [
     assetClass: 'index',
     aliases: ['ndx', 'nasdaq', 'nasdaq100'],
     currency: 'USD',
+  },
+  {
+    id: 'N225',
+    display: 'Nikkei 225',
+    name: 'Indeks Nikkei 225',
+    assetClass: 'index',
+    aliases: ['nikkei', 'nikkei 225', 'n225', 'jp225'],
+    currency: 'JPY',
+  },
+  {
+    id: 'FTSE',
+    display: 'FTSE 100',
+    name: 'Indeks FTSE 100',
+    assetClass: 'index',
+    aliases: ['ftse', 'ftse 100', 'ftse100', 'uk100'],
+    currency: 'GBP',
+  },
+  {
+    id: 'DAX',
+    display: 'DAX 40',
+    name: 'Indeks DAX 40',
+    assetClass: 'index',
+    aliases: ['dax', 'dax 40', 'dax40', 'ger40'],
+    currency: 'EUR',
+  },
+  {
+    id: 'HSI',
+    display: 'Hang Seng',
+    name: 'Indeks Hang Seng',
+    assetClass: 'index',
+    aliases: ['hang seng', 'hangseng', 'hsi', 'hk50'],
+    currency: 'HKD',
   },
 ];
 
@@ -188,12 +268,32 @@ function basePrice(info: SymbolInfo): number {
       return 1.27;
     case 'USDJPY':
       return 150;
+    case 'USDCHF':
+      return 0.88;
+    case 'AUDUSD':
+      return 0.65;
+    case 'USDCAD':
+      return 1.36;
+    case 'NZDUSD':
+      return 0.6;
+    case 'EURJPY':
+      return 160;
+    case 'GBPJPY':
+      return 190;
     case 'SPX':
       return 6000;
     case 'DJI':
       return 44000;
     case 'NDX':
       return 21000;
+    case 'N225':
+      return 40000;
+    case 'FTSE':
+      return 8200;
+    case 'DAX':
+      return 20000;
+    case 'HSI':
+      return 20000;
     default:
       return 100;
   }
@@ -319,10 +419,13 @@ async function fetchForexCandles(info: SymbolInfo, limit: number): Promise<Candl
     const dates = Object.keys(rates).sort();
     if (dates.length > 10) {
       const toPair = (usdRates: Record<string, number>): number | null => {
-        if (info.id === 'USDJPY') return usdRates.JPY ?? null;
-        const code = info.id.slice(0, 3); // EUR / GBP
-        const v = usdRates[code];
-        return v ? 1 / v : null; // EURUSD = 1 / (USD→EUR)
+        // Frankfurter berbasis USD: usdRates[X] = jumlah X per 1 USD.
+        // Untuk pair BASE/QUOTE: harga = (QUOTE per USD) / (BASE per USD).
+        const [base, quote] = info.display.split('/');
+        const b = base === 'USD' ? 1 : usdRates[base];
+        const q = quote === 'USD' ? 1 : usdRates[quote];
+        if (!b || !q) return null;
+        return q / b;
       };
       const candles: Candle[] = [];
       for (const d of dates) {
@@ -346,8 +449,7 @@ async function fetchForexCandles(info: SymbolInfo, limit: number): Promise<Candl
   }
   // fallback: NewsIntelegence spot (sumber user)
   try {
-    const pairMap: Record<string, string> = { EURUSD: 'EUR/USD', GBPUSD: 'GBP/USD', USDJPY: 'USD/JPY' };
-    const niPair = pairMap[info.id];
+    const niPair = info.display;
     if (niPair) {
       const ni = await getNiPairPrice(niPair);
       if (ni && ni > 0) {
@@ -362,7 +464,15 @@ async function fetchForexCandles(info: SymbolInfo, limit: number): Promise<Candl
 
 async function fetchIndexCandles(info: SymbolInfo, limit: number): Promise<Candle[]> {
   // Stooq (CSV harian, tanpa key)
-  const stooqMap: Record<string, string> = { SPX: '^spx', DJI: '^dji', NDX: '^ndq' };
+  const stooqMap: Record<string, string> = {
+    SPX: '^spx',
+    DJI: '^dji',
+    NDX: '^ndq',
+    N225: '^nkx',
+    FTSE: '^ukx',
+    DAX: '^dax',
+    HSI: '^hsi',
+  };
   try {
     const s = stooqMap[info.id];
     if (s) {

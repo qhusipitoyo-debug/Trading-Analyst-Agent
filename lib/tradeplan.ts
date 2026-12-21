@@ -120,8 +120,10 @@ function biasLabel(snap: Snapshot): string {
 // Aset "weak" (indeks US): korelasi lemah → adjust hanya ±5% (bukan ±10%).
 
 function dollarRelation(symbol: string): 'inverse' | 'same' | 'weak' {
-  if (symbol === 'USDJPY') return 'same';
-  if (symbol === 'SPX' || symbol === 'DJI' || symbol === 'NDX') return 'weak';
+  // USD sebagai base → searah dengan dollar
+  if (symbol === 'USDJPY' || symbol === 'USDCHF' || symbol === 'USDCAD') return 'same';
+  // indeks: korelasi ke dollar lemah (US maupun global)
+  if (['SPX', 'DJI', 'NDX', 'N225', 'FTSE', 'DAX', 'HSI'].includes(symbol)) return 'weak';
   return 'inverse';
 }
 
